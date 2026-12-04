@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/images/cinema-logo.png" alt="Cinema Review Authenticity Platform logo" width="180"/>
+
 # 🎬 Cinema Review Authenticity Platform
 
 ### AI + ML System for Detecting Real vs Fake Movie Reviews
