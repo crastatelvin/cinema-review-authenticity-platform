@@ -1352,8 +1352,8 @@ Rules: no task starts before its blockers are `[x]`; parallel-safe work is limit
 - [x] **P2-14** Adversarial checks: paraphrase, translation, length shift, emoji padding. Accept: report per attack.
 - [x] **P2-15** Drift monitoring: score distribution PSI, calibration drift, alert thresholds wired to §16.2. Accept: synthetic drift trips the alert in a test.
 - [x] **P2-16** Leakage controls: split by title, temporal split, frozen golden-set hash. Accept: protocol documented; metrics reported per split.
-- [ ] **P2-17** Training-data licence register with provenance per dataset. Accept: every dataset has a licence, a use basis, and a register row.
-- [ ] **P2-18** Model governance: model card and approval record required before production. Accept: deploy refuses a model without `approved_by`.
+- [x] **P2-17** Training-data licence register with provenance per dataset. Accept: every dataset has a licence, a use basis, and a register row.
+- [x] **P2-18** Model governance: model card and approval record required before production. Accept: deploy refuses a model without `approved_by`.
 - [ ] **P2-19** Replay/backfill: rescore historical runs under a new model without mutating originals. Accept: replay writes new `run_scores` rows; the original run still reproduces.
 
 ### P3 — Product and research depth (4–5 weeks)
@@ -1546,7 +1546,7 @@ Verified on 2026-12-07 with `python3 scripts/verify_plan.py`.
 | Section numbering | Regex over `## N.` and `### N.M` headings | 0–22 contiguous, no duplicates |
 | Task IDs | Extract `**P*-**`, compare per phase | 114 tasks, no duplicates, no gaps |
 | Task distribution | Count per phase | P0 18 · P1 45 · P2 19 · P3 20 · P4 12 |
-| Checkboxes | One open/done box per task ID | 114/114 (75 done, 39 open) |
+| Checkboxes | One open/done box per task ID | 114/114 (77 done, 37 open) |
 | Acceptance clauses | Every task line contains `Accept:` | 114/114 |
 | Required topics | Keyword groups for 22 non-functional areas | All present |
 | Phase sections | Checklist section exists for P0–P4 | All present |

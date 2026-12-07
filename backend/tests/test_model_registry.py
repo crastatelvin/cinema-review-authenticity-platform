@@ -16,13 +16,13 @@ def test_registry_lifecycle_via_api(factory, monkeypatch):
     monkeypatch.setattr(models_module, "SessionLocal", factory)
     client = TestClient(app, raise_server_exceptions=False)
 
-    r1 = client.post("/api/v1/models", json={"name": "cineverity-deception", "task": "deception", "version": "v1", "artifact_uri": "s3://m/v1", "metrics": {"auc": 0.9}}, headers=KEY)
+    r1 = client.post("/api/v1/models", json={"name": "cineverity-deception", "task": "deception", "version": "v1", "artifact_uri": "s3://m/v1", "metrics": {"auc": 0.9}, "card_md": "# model card v1"}, headers=KEY)
     assert r1.status_code == 201 and r1.json()["status"] == "candidate"
 
     approved = client.post("/api/v1/models/cineverity-deception/deception/approve", json={"version": "v1", "approved_by": "lead"}, headers=KEY)
     assert approved.json()["status"] == "approved"
 
-    client.post("/api/v1/models", json={"name": "cineverity-deception", "task": "deception", "version": "v2"}, headers=KEY)
+    client.post("/api/v1/models", json={"name": "cineverity-deception", "task": "deception", "version": "v2", "card_md": "# model card v2"}, headers=KEY)
     client.post("/api/v1/models/cineverity-deception/deception/approve", json={"version": "v2", "approved_by": "lead"}, headers=KEY)
 
     with factory() as db:
@@ -60,7 +60,7 @@ def test_run_pins_active_model_in_manifest(factory, monkeypatch):
     monkeypatch.setattr("app.services.analysis_service.predict_fake_probability", lambda t: 0.1)
 
     with factory() as db:
-        row = model_registry.register_version(db, name="cineverity-deception", task="deception", version="v1")
+        row = model_registry.register_version(db, name="cineverity-deception", task="deception", version="v1", card_md="# model card")
         model_registry.approve_version(db, name="cineverity-deception", task="deception", version="v1", approved_by="lead")
         title = Title(name="Registry Film", original_language="en", year=2023)
         db.add(title)

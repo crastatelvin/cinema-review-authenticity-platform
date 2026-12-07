@@ -689,6 +689,13 @@ def execute_run(run_id: int) -> str:
             except Exception as exc:
                 logger.warning("deception_predictor_load_failed", run_id=run.id, error=str(exc))
                 deception_predictor = None
+            if deception_predictor is None:
+                # Governance (P2-18): unapproved/missing models never run silently.
+                logger.warning(
+                    "no_approved_deception_model_fallback_interim",
+                    run_id=run.id,
+                    active_model=active_model.version if active_model else None,
+                )
             sentiment_predictor = None
             sentiment_model_label = "lexicon-fallback"
             try:

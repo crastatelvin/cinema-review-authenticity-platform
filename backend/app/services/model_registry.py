@@ -35,6 +35,8 @@ def approve_version(db, *, name: str, task: str, version: str, approved_by: str)
 
     Approving an older version is the rollback path (P2-12).
     """
+    if not approved_by or not approved_by.strip():
+        raise ValueError("approval requires an identified approver (approved_by)")
     target = (
         db.query(ModelVersion)
         .filter(ModelVersion.name == name, ModelVersion.task == task, ModelVersion.version == version)
@@ -42,6 +44,8 @@ def approve_version(db, *, name: str, task: str, version: str, approved_by: str)
     )
     if target is None:
         return None
+    if not (target.card_md or "").strip():
+        raise ValueError("model card (card_md) is required before approval")
     previous = (
         db.query(ModelVersion)
         .filter(

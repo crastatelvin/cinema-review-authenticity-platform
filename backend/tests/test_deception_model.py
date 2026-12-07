@@ -81,7 +81,7 @@ def test_executor_uses_approved_artifact(factory, monkeypatch):
 
     with factory() as db:
         model_registry.register_version(
-            db, name="cineverity-deception", task="deception", version="v1", artifact_uri=str(ARTIFACT)
+            db, name="cineverity-deception", task="deception", version="v1", artifact_uri=str(ARTIFACT), card_md="# model card"
         )
         model_registry.approve_version(db, name="cineverity-deception", task="deception", version="v1", approved_by="test")
         title = Title(name="Model Film", original_language="en", year=2023)

@@ -64,7 +64,10 @@ def list_registered(name: str | None = Query(default=None), task: str | None = Q
 @router.post("/{name}/{task}/approve")
 def approve(name: str, task: str, payload: ApproveIn):
     with SessionLocal() as db:
-        row = approve_version(db, name=name, task=task, version=payload.version, approved_by=payload.approved_by)
+        try:
+            row = approve_version(db, name=name, task=task, version=payload.version, approved_by=payload.approved_by)
+        except ValueError as exc:
+            return problem(422, "APPROVAL_REJECTED", str(exc), instance=f"/api/v1/models/{name}/{task}/approve")
         if row is None:
             return problem(404, "MODEL_VERSION_NOT_FOUND", f"No {name}/{task}@{payload.version} registered.", instance=f"/api/v1/models/{name}/{task}/approve")
         return _render(row)
