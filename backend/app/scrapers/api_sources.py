@@ -103,6 +103,18 @@ class OMDBSource(BaseReviewSource):
 class RedditSource(BaseReviewSource):
     platform = "reddit"
 
+    # Indian-cinema communities first (P1-09), general film last.
+    subreddits: tuple[str, ...] = (
+        "bollywood",
+        "IndianCinema",
+        "kollywood",
+        "tollywood",
+        "MalayalamMovies",
+        "movies",
+    )
+    per_subreddit_limit: int = 10
+    comments_per_submission: int = 5
+
     async def fetch_reviews(self, query: str) -> list[NormalizedReview]:
         if not settings.reddit_client_id or not settings.reddit_client_secret:
             return []
@@ -111,25 +123,57 @@ class RedditSource(BaseReviewSource):
             client_secret=settings.reddit_client_secret,
             user_agent=settings.reddit_user_agent,
         )
-        subreddits = ["movies", "bollywood", "BollyBlindsNGossip"]
         reviews: list[NormalizedReview] = []
-        for sub in subreddits:
-            subreddit = await reddit.subreddit(sub)
-            async for submission in subreddit.search(query, limit=15, sort="relevance"):
-                body = self.normalize_text(submission.title + " " + (submission.selftext or ""))
-                if len(body) < 20:
-                    continue
+        seen_urls: set[str] = set()
+        try:
+            for sub in self.subreddits:
+                subreddit = await reddit.subreddit(sub)
+                async for submission in subreddit.search(
+                    query, limit=self.per_subreddit_limit, sort="relevance", time_filter="all"
+                ):
+                    await self._collect_submission(submission, reviews, seen_urls)
+        finally:
+            await reddit.close()
+        return reviews
+
+    async def _collect_submission(self, submission, reviews: list[NormalizedReview], seen_urls: set[str]) -> None:
+        body = self.normalize_text(submission.title + " " + (submission.selftext or ""))
+        if len(body) >= 20:
+            url = f"https://reddit.com{submission.permalink}"
+            if url not in seen_urls:
+                seen_urls.add(url)
                 reviews.append(
                     NormalizedReview(
                         platform=self.platform,
                         text=body,
                         author=str(submission.author) if submission.author else None,
-                        source_url=f"https://reddit.com{submission.permalink}",
+                        source_url=url,
                         posted_at=datetime_from_epoch(submission.created_utc),
                     )
                 )
-        await reddit.close()
-        return reviews
+        # Top-level comments are reviews too (P1-09).
+        try:
+            forest = await submission.comments()
+            comments = forest.list()
+        except Exception:
+            return
+        for comment in comments[: self.comments_per_submission]:
+            text = self.normalize_text(getattr(comment, "body", "") or "")
+            if len(text) < 20:
+                continue
+            url = f"https://reddit.com{comment.permalink}"
+            if url in seen_urls:
+                continue
+            seen_urls.add(url)
+            reviews.append(
+                NormalizedReview(
+                    platform=self.platform,
+                    text=text,
+                    author=str(comment.author) if getattr(comment, "author", None) else None,
+                    source_url=url,
+                    posted_at=datetime_from_epoch(getattr(comment, "created_utc", None)),
+                )
+            )
 
 
 def datetime_from_epoch(value: float | int | None):
