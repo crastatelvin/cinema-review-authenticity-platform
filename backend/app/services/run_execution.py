@@ -28,6 +28,7 @@ import structlog
 
 from app.core.config import settings
 from app.db.models import (
+    Cluster,
     Movie,
     Platform,
     Review,
@@ -45,6 +46,7 @@ from app.db.session import SessionLocal
 from app.db.vector_store import EMBEDDING_MODEL, encode_texts
 from app.engine.aggregation import aggregate_run
 from app.engine.baselines import expected_language_distribution, get_baseline
+from app.engine.clustering import cluster_reviews
 from app.engine.scoring import WEIGHTS_VERSION
 from app.services.model_registry import get_active_model
 from app.engine.explanations import run_waterfall
@@ -373,7 +375,7 @@ def _annotate_release_timing(db, run: Run, rows: list[dict]) -> None:
             row["release_basis"] = release_basis
 
 
-def _persist_reviews(db, run: Run, rows: list[dict], signal_results=None, embedding_vectors=None) -> dict:
+def _persist_reviews(db, run: Run, rows: list[dict], signal_results=None, embedding_vectors=None, clusters=None) -> dict:
     """Insert v2 reviews + signals + flags for this run (P1-14).
 
     A legacy ``movies`` mirror row is written because reviews.movie_id
@@ -413,6 +415,7 @@ def _persist_reviews(db, run: Run, rows: list[dict], signal_results=None, embedd
     signal_count = 0
     flag_count = 0
     embedding_count = 0
+    review_objs: list = []
     for index, (row, (signals, flags)) in enumerate(zip(rows, signal_results)):
         content_hash = content_hash_for(row)
         identity_key = identity_key_for(row)
@@ -462,6 +465,7 @@ def _persist_reviews(db, run: Run, rows: list[dict], signal_results=None, embedd
         )
         db.add(review)
         db.flush()
+        review_objs.append(review)
         if embedding_vectors and index < len(embedding_vectors):
             vector = embedding_vectors[index]
             db.add(
@@ -501,12 +505,27 @@ def _persist_reviews(db, run: Run, rows: list[dict], signal_results=None, embedd
         if identity not in seen_identities and not prior.is_deleted:
             prior.is_deleted = True
             lifecycle["removed"] += 1
+    clusters_written = 0
+    for cluster in clusters or []:
+        cluster_row = Cluster(
+            run_id=run.id,
+            method=cluster.method,
+            size=len(cluster.indices),
+            cohesion=cluster.cohesion,
+            representative_review_id=review_objs[cluster.representative_index].id,
+        )
+        db.add(cluster_row)
+        db.flush()
+        for idx in cluster.indices:
+            review_objs[idx].cluster_id = cluster_row.id
+        clusters_written += 1
     db.commit()
     return {
         "reviews_persisted": len(rows),
         "signals": signal_count,
         "flags": flag_count,
         "embeddings_written": embedding_count,
+        "clusters_written": clusters_written,
         "lifecycle": lifecycle,
     }
 
@@ -682,11 +701,22 @@ def execute_run(run_id: int) -> str:
             except Exception as exc:
                 logger.warning("sentiment_predictor_load_failed", run_id=run.id, error=str(exc))
                 sentiment_predictor = None
+            try:
+                clusters_found = cluster_reviews(
+                    [r.get("text") or "" for r in rows], embedding_vectors=embedding_vectors
+                )
+            except Exception as exc:
+                logger.warning("clustering_failed", run_id=run.id, error=str(exc))
+                clusters_found = []
+            cluster_sizes = {
+                idx: len(cluster.indices) for cluster in clusters_found for idx in cluster.indices
+            }
             signal_results = compute_signals(
                 rows,
                 embedding_vectors=embedding_vectors,
                 deception_predictor=deception_predictor,
                 sentiment_predictor=sentiment_predictor,
+                cluster_sizes=cluster_sizes,
             )
             _finish_stage(
                 db,
@@ -738,7 +768,7 @@ def execute_run(run_id: int) -> str:
             coverage = compute_coverage(
                 plan.keys(), succeeded_keys, source_failures, skipped + adapter_skipped, len(rows)
             )
-            persisted = _persist_reviews(db, run, rows, signal_results, embedding_vectors)
+            persisted = _persist_reviews(db, run, rows, signal_results, embedding_vectors, clusters_found)
             temporal = temporal_analysis(
                 rows,
                 analysis_timezone=run.timezone or "Asia/Kolkata",

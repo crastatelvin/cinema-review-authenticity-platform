@@ -95,6 +95,7 @@ def compute_signals(
     embedding_vectors: list[list[float]] | None = None,
     deception_predictor=None,
     sentiment_predictor=None,
+    cluster_sizes: dict[int, int] | None = None,
 ) -> list[tuple[list[SignalResult], list[FlagResult]]]:
     """Compute S1-S5 per review. Input rows are normalized dicts.
 
@@ -149,6 +150,10 @@ def compute_signals(
             s2_evidence["max_cosine"] = round(max_cosine, 4)
         if translit_dup:
             s2_evidence["canonical_duplicate_count"] = canonical_count
+        cluster_size = (cluster_sizes or {}).get(index, 0)
+        cluster_dup = cluster_size >= 2
+        if cluster_dup:
+            s2_evidence["cluster_size"] = cluster_size
         methods = []
         if dup_count > 1:
             methods.append("exact")
@@ -156,11 +161,13 @@ def compute_signals(
             methods.append("embedding")
         if translit_dup:
             methods.append("transliteration")
+        if cluster_dup:
+            methods.append("cluster")
         s2_evidence["method"] = "+".join(methods) if methods else "none"
         signals.append(
             SignalResult(
                 "S2",
-                1.0 if (dup_count > 1 or vector_dup or translit_dup) else 0.0,
+                1.0 if (dup_count > 1 or vector_dup or translit_dup or cluster_dup) else 0.0,
                 1.0,
                 s2_evidence,
                 MODEL_VERSION_INTERIM,
@@ -180,6 +187,10 @@ def compute_signals(
                     1.0,
                     {"canonical_duplicate_count": canonical_count, "method": "transliteration"},
                 )
+            )
+        elif cluster_dup:
+            flags.append(
+                FlagResult("near_duplicate", "medium", 1.0, {"cluster_size": cluster_size, "method": "cluster"})
             )
 
         # S3 — template / PR phrase reuse
