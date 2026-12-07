@@ -21,6 +21,7 @@ from collections import defaultdict
 
 from app.engine.language_mix import language_mix_analysis
 from app.engine.scoring import PRIOR_WEIGHTS, platform_divergences, score_review
+from app.engine.statistics import benjamini_hochberg, permutation_test_high_risk_share
 from app.engine.temporal import temporal_analysis
 
 WEIGHTS_VERSION = "w-priors-v1"
@@ -174,6 +175,25 @@ def aggregate_run(
         by_platform, prelim_risks, expected_language, expected_per_hour=expected_per_hour
     )
 
+    # S8 significance (P1-37): permutation test per platform vs the rest,
+    # BH-adjusted across platforms when several are compared.
+    divergence_tests: dict[str, dict] = {}
+    if len(platform_row_indices) > 1:
+        all_scored = {
+            p: [review_risks[i] for i in idxs if review_risks[i] is not None]
+            for p, idxs in platform_row_indices.items()
+        }
+        for platform, values in all_scored.items():
+            rest = [v for p2, vs in all_scored.items() if p2 != platform for v in vs]
+            divergence_tests[platform] = permutation_test_high_risk_share(
+                values, rest, seed=seed, iterations=min(bootstrap_iterations, 2000)
+            )
+        adjusted = benjamini_hochberg(
+            {p: t["p_value"] for p, t in divergence_tests.items() if t["p_value"] is not None}
+        )
+        for platform, p_adj in adjusted.items():
+            divergence_tests[platform]["p_adj"] = p_adj
+
     platforms: dict[str, dict] = {}
     for platform, indices in platform_row_indices.items():
         risk, coverage = _blend_platform_risk(platform_review_means[platform], signal_values[platform])
@@ -186,6 +206,7 @@ def aggregate_run(
             "coverage": round(coverage, 4),
             "status": "insufficient_coverage" if n_scored < MIN_REVIEWS_FOR_POINT_ESTIMATE else "scored",
             "signals": signal_values[platform],
+            "divergence_test": divergence_tests.get(platform),
         }
 
     def overall_from_means(means: dict[str, float | None]) -> float | None:

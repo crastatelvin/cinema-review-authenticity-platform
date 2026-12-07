@@ -1324,7 +1324,7 @@ Rules: no task starts before its blockers are `[x]`; parallel-safe work is limit
 - [x] **P1-34** Time and release calendar: `title_releases`, `timestamp_precision`, `release_basis`, IST analysis windows, no naive datetimes. Accept: the three §8.1 timezone tests pass; grep finds no `DateTime(` without `timezone=True`.
 - [x] **P1-35** Embeddings: write to `review_embeddings` with an active-model tag and use the vector path in S2. Accept: embedding written per review; cosine query returns expected neighbours on a fixture.
 - [x] **P1-36** Baseline bootstrap v0: `baselines` table, global + language priors, hierarchical fallback, `available=0` when absent. Accept: S6/S9 report `available=1` with `baseline_source` on a 2023 title; `available=0` on an unknown cohort.
-- [ ] **P1-37** Statistical validity: cluster bootstrap over authors and clusters, permutation test for S8, BH FDR helper. Accept: clustered synthetic input yields a wider CI than i.i.d. input; S8 test returns p and effect size.
+- [x] **P1-37** Statistical validity: cluster bootstrap over authors and clusters, permutation test for S8, BH FDR helper. Accept: clustered synthetic input yields a wider CI than i.i.d. input; S8 test returns p and effect size.
 - [ ] **P1-38** Job semantics (§11.4): retries, DLQ, cancellation, priorities, heartbeats, stuck detection. Accept: killing a worker mid-run leaves no stuck run; cancel is observed within 5 s.
 - [ ] **P1-39** API conventions (§6.5): problem+json, cursor pagination, idempotency store, ETag, rate-limit headers. Accept: contract test per convention; replaying a key returns a byte-identical body.
 - [ ] **P1-40** Data quality gate (§8.2) with quarantine reasons and counts surfaced. Accept: eight malformed fixtures each quarantined with the correct reason; counts appear in `run_stages`.
@@ -1546,7 +1546,7 @@ Verified on 2026-12-07 with `python3 scripts/verify_plan.py`.
 | Section numbering | Regex over `## N.` and `### N.M` headings | 0–22 contiguous, no duplicates |
 | Task IDs | Extract `**P*-**`, compare per phase | 114 tasks, no duplicates, no gaps |
 | Task distribution | Count per phase | P0 18 · P1 45 · P2 19 · P3 20 · P4 12 |
-| Checkboxes | One open/done box per task ID | 114/114 (52 done, 62 open) |
+| Checkboxes | One open/done box per task ID | 114/114 (53 done, 61 open) |
 | Acceptance clauses | Every task line contains `Accept:` | 114/114 |
 | Required topics | Keyword groups for 22 non-functional areas | All present |
 | Phase sections | Checklist section exists for P0–P4 | All present |
