@@ -99,6 +99,13 @@ class _Emitter:
 
     def emit(self, event_type: str, payload: dict) -> int:
         self.seq += 1
+        # Heartbeat (P1-38): every event refreshes run.stats.heartbeat_at
+        # so stuck detection can spot a dead worker.
+        run_row = self.db.get(Run, self.run_id)
+        if run_row is not None:
+            stats = dict(run_row.stats or {})
+            stats["heartbeat_at"] = _now().isoformat()
+            run_row.stats = stats
         self.db.add(
             RunEvent(run_id=self.run_id, seq=self.seq, type=event_type, payload=payload)
         )
@@ -207,6 +214,74 @@ def classify_fetch_error(result: BaseException) -> str:
     if isinstance(result, (asyncio.TimeoutError, TimeoutError)):
         return "failed"
     return "failed"
+
+
+class _RunCancelled(Exception):
+    """Raised at stage boundaries when cancellation was requested (P1-38)."""
+
+
+def _check_cancelled(db, run: Run) -> None:
+    db.refresh(run)
+    stats = run.stats or {}
+    if stats.get("cancel_requested") or run.status == "cancelled":
+        raise _RunCancelled(run.id)
+
+
+def get_run_error(run_id: int) -> str | None:
+    with SessionLocal() as db:
+        run = db.get(Run, run_id)
+        return (run.stats or {}).get("error") if run is not None else None
+
+
+def detect_stuck_runs(timeout_minutes: int = 30, session_factory=None) -> list[int]:
+    """Mark runs whose heartbeat went silent as failed (P1-38).
+
+    Returns the ids transitioned. Intended for a periodic sweeper
+    (Celery beat in P3 monitors); safe to call any time.
+    """
+    from datetime import timedelta
+
+    Session = session_factory or SessionLocal
+    cutoff = _now() - timedelta(minutes=timeout_minutes)
+    stuck: list[int] = []
+    with Session() as db:
+        runs = db.query(Run).filter(Run.status == "running").all()
+        for run in runs:
+            heartbeat_raw = (run.stats or {}).get("heartbeat_at")
+            heartbeat = None
+            if heartbeat_raw:
+                try:
+                    heartbeat = datetime.fromisoformat(heartbeat_raw)
+                except ValueError:
+                    heartbeat = None
+            if heartbeat is None:
+                heartbeat = run.started_at
+            if heartbeat is not None and heartbeat.tzinfo is None:
+                heartbeat = heartbeat.replace(tzinfo=timezone.utc)
+            if heartbeat is None or heartbeat < cutoff:
+                run.status = "failed"
+                stats = dict(run.stats or {})
+                stats["error"] = f"stuck: no heartbeat for {timeout_minutes} minutes"
+                run.stats = stats
+                run.finished_at = _now()
+                max_seq = (
+                    db.query(RunEvent.seq)
+                    .filter(RunEvent.run_id == run.id)
+                    .order_by(RunEvent.seq.desc())
+                    .first()
+                )
+                next_seq = (max_seq[0] + 1) if max_seq else 1
+                db.add(
+                    RunEvent(
+                        run_id=run.id,
+                        seq=next_seq,
+                        type="run.failed",
+                        payload={"error": stats["error"]},
+                    )
+                )
+                stuck.append(run.id)
+        db.commit()
+    return stuck
 
 
 def _run_sync(coro):
@@ -457,6 +532,7 @@ def execute_run(run_id: int) -> str:
             succeeded_keys: list[str] = []
             adapter_skipped: list[dict] = []
             for (key, instance), result in zip(sources, results):
+                _check_cancelled(db, run)
                 stage_row = _start_stage(db, run.id, "fetch", source_key=key)
                 if instance is None:
                     _finish_stage(db, stage_row, "skipped", {}, "adapter not yet available (see plan)")
@@ -499,6 +575,7 @@ def execute_run(run_id: int) -> str:
             _finish_stage(db, current_stage, "completed", {"reviews": len(rows)})
 
             # --- dedupe (exact-match for now; clustering is P2-06) ---
+            _check_cancelled(db, run)
             current_stage = _start_stage(db, run.id, "dedupe")
             dup_fraction = duplicate_fraction([r["text"] for r in rows])
             _finish_stage(db, current_stage, "completed", {"duplicate_fraction": dup_fraction})
@@ -507,6 +584,7 @@ def execute_run(run_id: int) -> str:
             _finish_stage(db, current_stage, "skipped", {}, "near-duplicate clustering lands in P2-06")
 
             # --- score / aggregate / explain (legacy engine until P1-14+) ---
+            _check_cancelled(db, run)
             current_stage = _start_stage(db, run.id, "score")
             if not rows:
                 raise ValueError(
@@ -533,6 +611,7 @@ def execute_run(run_id: int) -> str:
             current_stage = _start_stage(db, run.id, "calibrate")
             _finish_stage(db, current_stage, "skipped", {}, "legacy scoring is uncalibrated until P1-15/P2-04")
 
+            _check_cancelled(db, run)
             current_stage = _start_stage(db, run.id, "aggregate")
             agg_reviews = [
                 {**row, "signals": {s.signal: s.value for s in signals}}
@@ -564,6 +643,7 @@ def execute_run(run_id: int) -> str:
             _finish_stage(db, current_stage, "completed", {"has_summary": bool(analysis.get("summary"))})
 
             # --- persist (P1-14: reviews + per-review signals/flags) ---
+            _check_cancelled(db, run)
             current_stage = _start_stage(db, run.id, "persist")
             coverage = compute_coverage(
                 plan.keys(), succeeded_keys, source_failures, skipped + adapter_skipped, len(rows)
@@ -630,6 +710,15 @@ def execute_run(run_id: int) -> str:
                 },
             )
             return "completed"
+        except _RunCancelled:
+            logger.warning("run_cancelled", run_id=run.id)
+            if current_stage is not None and current_stage.status == "running":
+                _finish_stage(db, current_stage, "skipped", {}, "cancelled")
+            run.status = "cancelled"
+            run.finished_at = _now()
+            db.commit()
+            emitter.emit("run.cancelled", {})
+            return "cancelled"
         except Exception as exc:
             logger.warning("run_failed", run_id=run.id, error=str(exc))
             if current_stage is not None and current_stage.status == "running":

@@ -80,7 +80,12 @@ def test_full_flow(factory, monkeypatch):
     monkeypatch.setattr("app.engine.signals.predict_fake_probability", lambda t: 0.3)
     monkeypatch.setattr("app.services.analysis_service.predict_fake_probability", lambda t: 0.3)
     monkeypatch.setattr(
-        runs_module, "process_v2_run", SimpleNamespace(delay=lambda run_id: run_execution.execute_run(run_id))
+        runs_module,
+        "process_v2_run",
+        SimpleNamespace(
+            delay=lambda run_id: run_execution.execute_run(run_id),
+            apply_async=lambda args, queue=None: run_execution.execute_run(args[0]),
+        ),
     )
 
     client = TestClient(app, raise_server_exceptions=False)

@@ -64,7 +64,10 @@ def client(test_session_factory, monkeypatch):
     monkeypatch.setattr(
         runs_module,
         "process_v2_run",
-        SimpleNamespace(delay=lambda run_id: dispatched.append(run_id)),
+        SimpleNamespace(
+            delay=lambda run_id: dispatched.append(run_id),
+            apply_async=lambda args, queue=None: dispatched.append(args[0]),
+        ),
     )
     test_client = TestClient(app, raise_server_exceptions=False)
     test_client.dispatched = dispatched  # type: ignore[attr-defined]

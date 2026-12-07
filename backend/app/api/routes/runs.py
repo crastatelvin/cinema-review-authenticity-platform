@@ -131,8 +131,27 @@ async def create_run(
         db.commit()
         run_id = run.id
 
-    process_v2_run.delay(run_id)
+    process_v2_run.apply_async((run_id,), queue="interactive")
     return JSONResponse(status_code=201, content=response_body)
+
+
+@router.post("/{run_id}/cancel", status_code=202)
+def cancel_run(run_id: int):
+    """Request cancellation (P1-38): executor checks at stage boundaries."""
+    with SessionLocal() as db:
+        run = db.get(Run, run_id)
+        if run is None:
+            return problem(404, "RUN_NOT_FOUND", f"No run with id {run_id}.", instance=f"/api/v1/runs/{run_id}/cancel")
+        if run.status in TERMINAL_RUN_STATUSES:
+            return problem(409, "RUN_ALREADY_FINISHED", f"Run {run_id} is already {run.status}.", instance=f"/api/v1/runs/{run_id}/cancel")
+        stats = dict(run.stats or {})
+        stats["cancel_requested"] = True
+        run.stats = stats
+        if run.status == "queued":
+            run.status = "cancelled"
+            run.finished_at = datetime.now(timezone.utc)
+        db.commit()
+        return JSONResponse(status_code=202, content={"run_id": run.id, "status": run.status})
 
 
 @router.get("/{run_id}/events")
