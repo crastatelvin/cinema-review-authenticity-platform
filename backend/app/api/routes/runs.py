@@ -48,6 +48,7 @@ def _upsert_title(db, candidate) -> Title:
             original_name=candidate.original_name if candidate else None,
             year=candidate.year if candidate else None,
             original_language=candidate.original_language if candidate else None,
+            extra_metadata={"genres": candidate.genre_ids} if candidate and candidate.genre_ids else None,
         )
         db.add(title)
         db.flush()

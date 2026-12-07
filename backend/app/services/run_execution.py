@@ -745,11 +745,18 @@ def execute_run(run_id: int) -> str:
                 if baseline_row
                 else None
             )
+            from app.engine.baselines import get_rating_shape_baseline
+
+            genre = None
+            if title is not None and isinstance(title.extra_metadata, dict) and title.extra_metadata.get("genres"):
+                genre = str(title.extra_metadata["genres"][0])
+            rating_baseline = get_rating_shape_baseline(db, expected_language, genre)
             aggregation = aggregate_run(
                 agg_reviews,
                 expected_language=expected_language,
                 seed=run.seed or 42,
                 expected_per_hour=expected_per_hour,
+                rating_baseline=rating_baseline,
             )
             waterfall = run_waterfall(signal_results)
             _finish_stage(

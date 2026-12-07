@@ -73,6 +73,97 @@ for _expected_lang, _shares in _LANGUAGE_SHARES.items():
         )
 
 
+def compute_rating_shape_baselines(db, min_cohort_n: int = 50) -> int:
+    """Compute rating-shape cohort baselines from stored reviews (P2-07).
+
+    Groups by (title language, first genre or "unknown"); writes
+    mid_share/extreme_share/entropy_mean with n and a dated version.
+    Returns the number of cohorts written.
+    """
+    from datetime import datetime, timezone
+
+    from app.db.models import Baseline, Review, Run, Title
+    from app.engine.rating_shape import rating_shape
+
+    version = f"computed-{datetime.now(timezone.utc).date().isoformat()}"
+    cohorts: dict[tuple[str, str], list[float]] = {}
+    rows = (
+        db.query(Review.rating, Title.original_language, Title.extra_metadata)
+        .join(Run, Review.run_id == Run.id)
+        .join(Title, Run.title_id == Title.id)
+        .filter(Review.rating.isnot(None))
+        .all()
+    )
+    for rating, language, metadata in rows:
+        genre = "unknown"
+        if isinstance(metadata, dict) and metadata.get("genres"):
+            genre = str(metadata["genres"][0])
+        cohorts.setdefault((language or "unknown", genre), []).append(float(rating))
+
+    written = 0
+    for (language, genre), ratings in cohorts.items():
+        if len(ratings) < min_cohort_n:
+            continue
+        shape = rating_shape(ratings)
+        cohort_key = f"{language}:{genre}"
+        for metric in ("mid_share", "extreme_share", "entropy"):
+            value = shape[metric]
+            if value is None:
+                continue
+            field = "entropy_mean" if metric == "entropy" else metric
+            existing = (
+                db.query(Baseline)
+                .filter(
+                    Baseline.dimension == "rating_shape",
+                    Baseline.cohort_key == cohort_key,
+                    Baseline.metric == field,
+                    Baseline.version == version,
+                )
+                .one_or_none()
+            )
+            if existing is None:
+                db.add(
+                    Baseline(
+                        dimension="rating_shape",
+                        cohort_key=cohort_key,
+                        metric=field,
+                        value=value,
+                        n=len(ratings),
+                        source="computed-from-runs",
+                        version=version,
+                    )
+                )
+            else:
+                existing.value = value
+                existing.n = len(ratings)
+            written += 1
+    db.commit()
+    return written
+
+
+def get_rating_shape_baseline(db, language: str | None, genre: str | None = None) -> dict | None:
+    """Latest computed rating-shape baseline for a language/genre cohort."""
+    from app.db.models import Baseline
+
+    candidates = []
+    if language:
+        if genre:
+            candidates.append(f"{language}:{genre}")
+        candidates.append(f"{language}:unknown")
+    result: dict[str, float] = {}
+    for cohort in candidates:
+        rows = (
+            db.query(Baseline)
+            .filter(Baseline.dimension == "rating_shape", Baseline.cohort_key == cohort)
+            .all()
+        )
+        for row in rows:
+            result[row.metric] = row.value
+        if result:
+            return result
+    return None
+
+
 def seed_baselines(db) -> int:
     """Idempotently upsert v0 priors. Returns rows written."""
     from app.db.models import Baseline

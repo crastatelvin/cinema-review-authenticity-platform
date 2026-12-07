@@ -52,6 +52,7 @@ class TitleCandidate:
     poster_url: str | None
     popularity: float
     confidence: float
+    genre_ids: list[int] = None  # type: ignore[assignment]
 
 
 @dataclass
@@ -130,6 +131,7 @@ async def _search_tmdb(query: str) -> list[TitleCandidate]:
                 poster_url=f"{POSTER_BASE}{poster_path}" if poster_path else None,
                 popularity=float(result.get("popularity") or 0.0),
                 confidence=_confidence(result, query_norm, max_popularity),
+                genre_ids=result.get("genre_ids") or [],
             )
         )
     candidates.sort(key=lambda c: (c.confidence, c.popularity), reverse=True)

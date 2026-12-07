@@ -20,6 +20,7 @@ import statistics
 from collections import defaultdict
 
 from app.engine.language_mix import language_mix_analysis
+from app.engine.rating_shape import s6_value
 from app.engine.scoring import PRIOR_WEIGHTS, platform_divergences, score_review
 from app.engine.statistics import benjamini_hochberg, permutation_test_high_risk_share
 from app.engine.temporal import temporal_analysis
@@ -97,6 +98,7 @@ def _platform_signal_values(
     prelim_risks: dict[str, float],
     expected_language: str | None,
     expected_per_hour: float | None = None,
+    rating_baseline: dict | None = None,
 ) -> dict[str, dict[str, float | None]]:
     divergences = platform_divergences(prelim_risks)
     values: dict[str, dict[str, float | None]] = {}
@@ -105,7 +107,7 @@ def _platform_signal_values(
         mix = language_mix_analysis(rows, expected_language)
         values[platform] = {
             "S4": s4,
-            "S6": None,
+            "S6": s6_value(rows, rating_baseline),
             "S8": divergences.get(platform),
             "S9": mix["value"] if mix["available"] else None,
             "S10": _s10_value(rows),
@@ -141,6 +143,7 @@ def aggregate_run(
     seed: int = 42,
     bootstrap_iterations: int = 1000,
     expected_per_hour: float | None = None,
+    rating_baseline: dict | None = None,
 ) -> dict:
     """Aggregate normalized reviews (with attached ``signals`` dicts).
 
@@ -172,7 +175,11 @@ def aggregate_run(
             prelim_risks[platform] = mean
 
     signal_values = _platform_signal_values(
-        by_platform, prelim_risks, expected_language, expected_per_hour=expected_per_hour
+        by_platform,
+        prelim_risks,
+        expected_language,
+        expected_per_hour=expected_per_hour,
+        rating_baseline=rating_baseline,
     )
 
     # S8 significance (P1-37): permutation test per platform vs the rest,
