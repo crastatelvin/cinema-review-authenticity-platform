@@ -1,0 +1,46 @@
+{
+  "config": {
+    "backend": "tfidf-lr",
+    "seed": 42,
+    "train_ratio": 0.7,
+    "valid_ratio": 0.15,
+    "model": "tfidf(lr C=1.0, balanced)"
+  },
+  "config_hash": "f7bbdecc7cecf25c58218ff12c9c4eb8a2629c4016efbad644a8609e8ae0683b",
+  "data_hash": "92e3ef2d6fa793734f1d7436154ee64649e8190e31a64de1dc2b4e47db8e9ef0",
+  "artifact_sha256": "27073782d69ae4fd1bb972c7609d5b3e2f60b5dccf87c60b99f92d3709fda9e8",
+  "splits": {
+    "train": 1429,
+    "valid": 205,
+    "test": 366
+  },
+  "metrics": {
+    "valid": {
+      "auc": 1.0,
+      "pr_auc": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "n": 205,
+      "auc_per_language": {
+        "en": 1.0,
+        "hinglish": 1.0
+      },
+      "ece": 0.0634
+    },
+    "test": {
+      "auc": 1.0,
+      "pr_auc": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "n": 366,
+      "auc_per_language": {
+        "en": 1.0,
+        "hinglish": 1.0
+      },
+      "ece": 0.064
+    }
+  },
+  "temperature": 1.0
+}

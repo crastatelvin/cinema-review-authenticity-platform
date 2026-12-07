@@ -32,6 +32,17 @@ Companion to `backend/app/engine/splits.py` (P2-16) and the pipeline in
 - Every run writes a manifest: config (+ hash), data hash, split
   sizes, valid/test metrics, artifact sha256, temperature.
 
+## ONNX export (P2-03 note)
+
+The v1 production artifact is the joblib bundle (sklearn is already a
+runtime dependency via sentence-transformers). ONNX export via
+skl2onnx is blocked for the union pipeline: skl2onnx converts only
+`tokenizer='word'` TF-IDF vectorizers — the `char_wb` branch raises
+`NotImplementedError`. A word-only export variant can be produced from
+the same pipeline steps if an ONNX-only runtime is ever adopted; until
+then joblib is the supported format and the limitation is recorded
+here rather than silently degrading the model.
+
 ## Calibration & registry
 
 - Temperature scaling fitted on the valid split (P2-04); ECE gates

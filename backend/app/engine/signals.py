@@ -93,6 +93,7 @@ def _max_cosines(vectors: list[list[float]]) -> list[float | None]:
 def compute_signals(
     rows: list[dict],
     embedding_vectors: list[list[float]] | None = None,
+    deception_predictor=None,
 ) -> list[tuple[list[SignalResult], list[FlagResult]]]:
     """Compute S1-S5 per review. Input rows are normalized dicts.
 
@@ -112,12 +113,26 @@ def compute_signals(
         signals: list[SignalResult] = []
         flags: list[FlagResult] = []
 
-        # S1 — deception probability (interim toxicity proxy, low confidence)
-        fake_probability = float(predict_fake_probability(text))
-        fake_probability = max(0.0, min(1.0, fake_probability))
-        signals.append(
-            SignalResult("S1", fake_probability, 0.5, {"model": "martin-ha/toxic-comment-model (interim)"}, MODEL_VERSION_INTERIM)
-        )
+        # S1 — deception probability: approved artifact model when the
+        # executor resolved one (P2-03), else interim toxicity proxy.
+        if deception_predictor is not None:
+            fake_probability = float(deception_predictor(text))
+            fake_probability = max(0.0, min(1.0, fake_probability))
+            signals.append(
+                SignalResult(
+                    "S1",
+                    fake_probability,
+                    0.8,
+                    {"model": getattr(deception_predictor, "model_label", "artifact")},
+                    MODEL_VERSION_INTERIM,
+                )
+            )
+        else:
+            fake_probability = float(predict_fake_probability(text))
+            fake_probability = max(0.0, min(1.0, fake_probability))
+            signals.append(
+                SignalResult("S1", fake_probability, 0.5, {"model": "martin-ha/toxic-comment-model (interim)"}, MODEL_VERSION_INTERIM)
+            )
         if fake_probability >= 0.8:
             flags.append(FlagResult("deceptive_probability_high", "high", fake_probability, {"value": fake_probability}))
 

@@ -662,7 +662,17 @@ def execute_run(run_id: int) -> str:
             except Exception as exc:  # embeddings are enrichment, never fatal
                 logger.warning("embedding_failed", run_id=run.id, error=str(exc))
                 embedding_vectors = None
-            signal_results = compute_signals(rows, embedding_vectors=embedding_vectors)
+            # Approved deception artifact when registered (P2-03), else interim.
+            from app.engine.deception_predictor import predictor_for_model
+
+            try:
+                deception_predictor = predictor_for_model(active_model)
+            except Exception as exc:
+                logger.warning("deception_predictor_load_failed", run_id=run.id, error=str(exc))
+                deception_predictor = None
+            signal_results = compute_signals(
+                rows, embedding_vectors=embedding_vectors, deception_predictor=deception_predictor
+            )
             _finish_stage(
                 db,
                 current_stage,
