@@ -5,6 +5,14 @@ on:
   pull_request:
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # P0-17: fails on task IDs without Accept: clauses, stale
+      # done-counts, broken § refs/links, or malformed tables.
+      - run: python3 scripts/verify_plan.py
+
   backend:
     runs-on: ubuntu-latest
     defaults:

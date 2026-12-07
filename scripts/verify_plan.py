@@ -110,6 +110,23 @@ def check_checkboxes(text: str, ids: list[str]) -> list[str]:
     return problems
 
 
+def check_done_counts(text: str) -> list[str]:
+    """The §22 verification record quotes done/open counts; they must
+    match the actual checkboxes or the record is lying (P0-17)."""
+    problems: list[str] = []
+    done = len(re.findall(r"- \[x\] \*\*P[0-4]-\d{2}\*\*", text))
+    open_ = len(re.findall(r"- \[ \] \*\*P[0-4]-\d{2}\*\*", text))
+    m = re.search(r"\((\d+) done, (\d+) open\)", text)
+    if not m:
+        return ["§22 done/open count not found"]
+    claimed_done, claimed_open = int(m.group(1)), int(m.group(2))
+    if (claimed_done, claimed_open) != (done, open_):
+        problems.append(
+            f"§22 claims ({claimed_done} done, {claimed_open} open) but checkboxes show ({done} done, {open_} open)"
+        )
+    return problems
+
+
 def check_refs(text: str, own: dict[str, str], other: dict[str, str], other_name: str) -> list[str]:
     missing: list[str] = []
     for line in text.splitlines():
@@ -226,6 +243,7 @@ def main() -> int:
             "missing_section_numbers": check_section_order(plan_heads),
             "checkbox_problems": check_checkboxes(plan, ids),
             "tasks_without_accept": check_tasks_have_accept(plan),
+            "done_count_problems": check_done_counts(plan),
             "missing_topics": check_topics(plan),
             "missing_phase_sections": check_phase_sections(plan),
             "malformed_tables": check_table_shape(plan),

@@ -1,0 +1,13 @@
+# Pre-commit hooks. Install with: pip install pre-commit && pre-commit install
+# The plan verifier (P0-17) blocks commits that break plan consistency:
+# duplicate/gapped task IDs, tasks without Accept: clauses, stale
+# done-counts, broken cross-references, links or table shapes.
+repos:
+  - repo: local
+    hooks:
+      - id: verify-plan
+        name: Verify implementation plan consistency
+        entry: python3 scripts/verify_plan.py
+        language: system
+        pass_filenames: false
+        always_run: true
