@@ -18,6 +18,7 @@ from app.core.problems import problem
 from app.db.models import ApiIdempotency, Review, ReviewFlag, ReviewSignal, Run, RunEvent, Title
 from app.db.session import SessionLocal
 from app.engine.aggregation import band_for
+from app.engine.explanations import explain_review
 from app.engine.scoring import PRIOR_WEIGHTS, score_review
 from app.schemas import CreateRunRequest
 from app.services.run_execution import TERMINAL_RUN_STATUSES
@@ -401,10 +402,17 @@ def list_run_reviews(
         page = rows[:limit]
 
         page_ids = [row.review_id for row in page]
-        flags_by_review: dict[int, list] = {}
+        flags_by_review: dict[int, list[dict]] = {}
+        signal_values_by_review: dict[int, dict[str, float]] = {}
+        signal_evidence_by_review: dict[int, dict[str, dict]] = {}
         if page_ids:
             for flag in db.query(ReviewFlag).filter(ReviewFlag.review_id.in_(page_ids)).all():
-                flags_by_review.setdefault(flag.review_id, []).append(flag)
+                flags_by_review.setdefault(flag.review_id, []).append(
+                    {"code": flag.code, "severity": flag.severity, "weight": flag.weight, "evidence": flag.evidence}
+                )
+            for sig in db.query(ReviewSignal).filter(ReviewSignal.review_id.in_(page_ids)).all():
+                signal_values_by_review.setdefault(sig.review_id, {})[sig.signal] = sig.value
+                signal_evidence_by_review.setdefault(sig.review_id, {})[sig.signal] = sig.evidence or {}
 
         rendered = []
         for row in page:
@@ -422,15 +430,11 @@ def list_run_reviews(
                     "release_relative_hours": row.release_relative_hours,
                     "risk": risk,
                     "band": band_for(raw_risk) if raw_risk is not None else None,
-                    "reasons": [
-                        {
-                            "code": flag.code,
-                            "label": _FLAG_LABELS.get(flag.code, flag.code.replace("_", " ").title()),
-                            "weight": flag.weight,
-                            "evidence": flag.evidence,
-                        }
-                        for flag in flags_by_review.get(row.review_id, [])
-                    ],
+                    "reasons": explain_review(
+                        signal_values_by_review.get(row.review_id, {}),
+                        signal_evidence_by_review.get(row.review_id, {}),
+                        flags_by_review.get(row.review_id, []),
+                    )["reasons"],
                 }
             )
         next_cursor = None
@@ -502,4 +506,12 @@ def get_run_review(run_id: int, review_id: int):
                 }
                 for f in flags
             ],
+            "reasons": explain_review(
+                {s.signal: s.value for s in signals},
+                {s.signal: (s.evidence or {}) for s in signals},
+                [
+                    {"code": f.code, "severity": f.severity, "weight": f.weight, "evidence": f.evidence}
+                    for f in flags
+                ],
+            )["reasons"],
         }

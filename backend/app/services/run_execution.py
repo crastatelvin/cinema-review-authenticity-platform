@@ -39,6 +39,7 @@ from app.db.models import (
 )
 from app.db.session import SessionLocal
 from app.engine.aggregation import aggregate_run
+from app.engine.explanations import run_waterfall
 from app.engine.language_mix import language_mix_analysis
 from app.engine.scoring import platform_divergences
 from app.engine.signals import compute_signals, content_hash_for, identity_key_for
@@ -464,6 +465,7 @@ def execute_run(run_id: int) -> str:
                 expected_language=title.original_language if title else None,
                 seed=run.seed or 42,
             )
+            waterfall = run_waterfall(signal_results)
             _finish_stage(
                 db,
                 current_stage,
@@ -515,6 +517,7 @@ def execute_run(run_id: int) -> str:
                 "divergence": divergence,
                 "language_mix": language_mix,
                 "aggregation": aggregation,
+                "waterfall": waterfall,
                 "persisted": persisted,
                 **({"provider_ratings": provider_ratings} if provider_ratings else {}),
             }
