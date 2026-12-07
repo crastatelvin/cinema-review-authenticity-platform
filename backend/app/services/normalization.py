@@ -46,8 +46,9 @@ _MARATHI_MARKERS = {"आहे", "नाही", "म्हणजे", "आण�
 _HINGLISH_MARKERS = {
     "bakwas", "bekar", "faltu", "paisa", "vasool", "ekdum", "mast",
     "zabardast", "shandar", "yaar", "bhai", "picture", "dhamaka",
-    "bhaukaal", "wahiyat", "mast", "zaroor", "dekho", "hua", "nahi",
-    "hai", "ka", "ki", "ke", "mein", "aur",
+    "bhaukaal", "wahiyat", "zaroor", "dekho", "hua", "nahi",
+    "hai", "ka", "ki", "ke", "mein", "aur", "tha", "toh", "kamaal",
+    "dhamaal", "maza", "gaya", "bahut", "bohot", "bhi", "hi",
 }
 
 # Platform -> rating scale adapters report on (until adapters emit
@@ -63,8 +64,8 @@ PLATFORM_RATING_SCALES = {
 }
 
 
-def detect_script(text: str) -> str:
-    """Dominant script by alphabetic character share."""
+def script_shares(text: str) -> dict[str, float]:
+    """Share of alphabetic characters per script (sums to ~1)."""
     counts: dict[str, int] = {}
     for char in text:
         if not char.isalpha():
@@ -76,17 +77,44 @@ def detect_script(text: str) -> str:
                 break
         else:
             counts["other"] = counts.get("other", 0) + 1
-    if not counts:
+    total = sum(counts.values())
+    if not total:
+        return {}
+    return {label: count / total for label, count in counts.items()}
+
+
+def detect_script(text: str) -> str:
+    """Dominant script by alphabetic character share."""
+    shares = script_shares(text)
+    if not shares:
         return "unknown"
-    return max(counts, key=counts.get)
+    return max(shares, key=shares.get)
 
 
 def _latin_tokens(text: str) -> list[str]:
     return re.findall(r"[a-z']+", text.lower())
 
 
+_ENGLISH_COMMON = {
+    "the", "is", "was", "are", "were", "and", "but", "of", "to", "with",
+    "this", "that", "it", "for", "on", "in", "a", "an", "absolutely",
+    "really", "very", "just", "also", "from", "by", "at", "as", "be",
+}
+
+
 def detect_language_v1(text: str, script: str | None = None) -> str:
-    """Language label for v1: en/hi/mr/bn/ta/te/kn/ml/ur/hinglish/mixed."""
+    """Language label for v1: en/hi/mr/bn/ta/te/kn/ml/ur/hinglish/mixed.
+
+    ``mixed`` (P1-42) covers genuinely code-switched text: either two
+    scripts with substantial shares, or balanced English + Hinglish
+    token mass. Script-aware rules run first (deterministic, offline);
+    langdetect is only the fallback for latin text.
+    """
+    shares = script_shares(text)
+    if len(shares) >= 2:
+        ranked = sorted(shares.values(), reverse=True)
+        if ranked[0] <= 0.65 and ranked[1] >= 0.35:
+            return "mixed"
     script = script or detect_script(text)
     if script in _SCRIPT_TO_LANGUAGE:
         if script == "devanagari":
@@ -101,7 +129,11 @@ def detect_language_v1(text: str, script: str | None = None) -> str:
             # Roman Hindi is mostly function words; two distinct marker
             # types (or a dense hit rate) is enough to call it code-mixed.
             distinct = len({t for t in tokens if t in _HINGLISH_MARKERS})
-            if distinct >= 2 and hinglish_hits / len(tokens) >= 0.08:
+            english_share = sum(1 for t in tokens if t in _ENGLISH_COMMON) / len(tokens)
+            hinglish_density = hinglish_hits / len(tokens)
+            if distinct >= 2 and english_share >= 0.25 and hinglish_density < 0.25:
+                return "mixed"
+            if distinct >= 2 and hinglish_density >= 0.08:
                 return "hinglish"
         return _langdetect_fallback(text) or "en"
     detected = _langdetect_fallback(text)
