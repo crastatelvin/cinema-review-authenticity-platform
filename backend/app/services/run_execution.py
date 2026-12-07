@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 from datetime import datetime, timezone
 
 import redis
@@ -188,6 +189,33 @@ def _source_class(key: str):
         "letterboxd": LetterboxdSource,
         "generic_web": GenericReviewPageSource,
     }.get(key)
+
+
+def _run_sync(coro):
+    """Run a coroutine from sync code, even inside a running event loop.
+
+    Celery workers have no running loop, but in-process callers (tests,
+    future sync triggers) do — ``asyncio.run`` would raise there.
+    Falls back to a dedicated thread with its own loop.
+    """
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+    outcome: dict = {}
+
+    def _target():
+        try:
+            outcome["value"] = asyncio.run(coro)
+        except BaseException as exc:  # propagated to the calling thread below
+            outcome["error"] = exc
+
+    thread = threading.Thread(target=_target)
+    thread.start()
+    thread.join()
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome["value"]
 
 
 async def _fetch_enabled_sources(query: str, keys: list[str]):
@@ -378,7 +406,7 @@ def execute_run(run_id: int) -> str:
             # --- fetch (per-source stage rows) ---
             current_stage = _start_stage(db, run.id, "fetch")
             emitter.emit("stage", {"stage": "fetch", "status": "started"})
-            sources, results = asyncio.run(_fetch_enabled_sources(run.input_value, plan.enabled_keys))
+            sources, results = _run_sync(_fetch_enabled_sources(run.input_value, plan.enabled_keys))
             rows: list[dict] = []
             source_failures: list[dict] = []
             provider_ratings: dict = {}
