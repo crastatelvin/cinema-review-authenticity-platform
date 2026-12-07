@@ -37,6 +37,7 @@ from app.db.models import (
     TitleRelease,
 )
 from app.db.session import SessionLocal
+from app.engine.language_mix import language_mix_analysis
 from app.engine.scoring import platform_divergences
 from app.engine.signals import compute_signals, content_hash_for, identity_key_for
 from app.engine.temporal import temporal_analysis
@@ -456,6 +457,9 @@ def execute_run(run_id: int) -> str:
                 p["platform"]: 100.0 - float(p["score"]) for p in analysis.get("platforms", [])
             }
             divergence = platform_divergences(legacy_risks)
+            language_mix = language_mix_analysis(
+                rows, title.original_language if title else None
+            )
             run.stats = {
                 "reviews": len(rows),
                 "authenticity_score": analysis.get("authenticity_score"),
@@ -463,6 +467,7 @@ def execute_run(run_id: int) -> str:
                 "coverage": coverage,
                 "temporal": temporal,
                 "divergence": divergence,
+                "language_mix": language_mix,
                 "persisted": persisted,
                 **({"provider_ratings": provider_ratings} if provider_ratings else {}),
             }

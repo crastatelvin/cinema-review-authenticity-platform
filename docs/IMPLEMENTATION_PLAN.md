@@ -1307,7 +1307,7 @@ Rules: no task starts before its blockers are `[x]`; parallel-safe work is limit
 - [x] **P1-17** S4 temporal v1: pre-release share, burst z-score, release-relative histogram. Accept: detects a synthetic burst fixture.
 - [x] **P1-18** S5 mismatch v1: normalized rating scale + language-aware sentiment stub (interim lexicon per language). Accept: "10/10 bakwas" flagged.
 - [x] **P1-19** S8 divergence as signal; remove the score penalty. Accept: divergence no longer lowers the score directly.
-- [ ] **P1-20** S9 language-mix anomaly v1 against the title's language. Accept: synthetic mixed-language spike detected.
+- [x] **P1-20** S9 language-mix anomaly v1 against the title's language. Accept: synthetic mixed-language spike detected.
 - [ ] **P1-21** Aggregation v2: per-review → per-platform → overall, CI via bootstrap, bands, `insufficient_coverage`. Accept: same input produces stable scores with seed.
 - [ ] **P1-22** API: `GET /runs/{id}/reviews` (cursor pagination, filters), `GET /runs/{id}/reviews/{rid}`. Accept: 10k-row run paginates in < 300 ms.
 - [ ] **P1-23** Explanations: reason codes, evidence spans, top-3 per review; run-level waterfall. Accept: every risk > 50 has ≥ 1 evidence item.
@@ -1546,7 +1546,7 @@ Verified on 2026-12-07 with `python3 scripts/verify_plan.py`.
 | Section numbering | Regex over `## N.` and `### N.M` headings | 0–22 contiguous, no duplicates |
 | Task IDs | Extract `**P*-**`, compare per phase | 114 tasks, no duplicates, no gaps |
 | Task distribution | Count per phase | P0 18 · P1 45 · P2 19 · P3 20 · P4 12 |
-| Checkboxes | One open/done box per task ID | 114/114 (37 done, 77 open) |
+| Checkboxes | One open/done box per task ID | 114/114 (38 done, 76 open) |
 | Acceptance clauses | Every task line contains `Accept:` | 114/114 |
 | Required topics | Keyword groups for 22 non-functional areas | All present |
 | Phase sections | Checklist section exists for P0–P4 | All present |
