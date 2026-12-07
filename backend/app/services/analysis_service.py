@@ -51,6 +51,7 @@ def review_to_row(rv) -> dict:
         "source_url": rv.source_url,
         "rating_scale": getattr(rv, "rating_scale", None),
         "verified": getattr(rv, "verified", None),
+        "raw_hash": getattr(rv, "raw_hash", None),
     }
 
 

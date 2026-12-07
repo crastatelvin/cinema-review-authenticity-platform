@@ -95,6 +95,7 @@ class Review(Base):
     release_relative_hours: Mapped[float | None] = mapped_column(Float, nullable=True)
     release_basis: Mapped[str | None] = mapped_column(String(64), nullable=True)
     timestamp_precision: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    raw_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     movie = relationship("Movie", back_populates="reviews")
     embedding = relationship("ReviewEmbedding", uselist=False, back_populates="review")
 

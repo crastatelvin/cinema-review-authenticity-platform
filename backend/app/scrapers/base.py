@@ -43,6 +43,8 @@ class NormalizedReview:
     # v2 adapter fields (P1-07 normalization consumes these when set).
     rating_scale: str | None = None
     verified: bool | None = None
+    # Renderer snapshot provenance (P1-28): sha256 of the HTML parsed.
+    raw_hash: str | None = None
 
 
 class BaseReviewSource:

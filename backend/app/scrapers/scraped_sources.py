@@ -2,8 +2,6 @@ from __future__ import annotations
 
 from typing import Iterable
 
-import httpx
-
 try:  # selectolax >= 1.0: Modest backend removed, Lexbor is the public parser.
     from selectolax.lexbor import LexborHTMLParser as HTMLParser
 except ImportError:  # selectolax < 1.0
@@ -16,15 +14,17 @@ from app.scrapers.base import BaseReviewSource, NormalizedReview
 class ScrapedSource(BaseReviewSource):
     allowed_domains: tuple[str, ...] = tuple()
     selectors: tuple[str, ...] = tuple()
+    last_snapshot_hash: str | None = None
 
     async def fetch_html(self, url: str) -> str:
         if not await self.can_fetch(url):
             return ""
-        headers = {"User-Agent": "Mozilla/5.0"}
-        async with httpx.AsyncClient(timeout=25.0, headers=headers, follow_redirects=True) as client:
-            resp = await client.get(url)
-            resp.raise_for_status()
-            return resp.text
+        # Renderer tier (P1-28): http by default, playwright when configured.
+        from app.renderer.backends import get_backend
+
+        page = await get_backend().fetch(url)
+        self.last_snapshot_hash = page.snapshot_hash
+        return page.html
 
     def parse_candidates(self, html: str) -> list[str]:
         tree = HTMLParser(html)
@@ -87,6 +87,7 @@ class ScrapedSource(BaseReviewSource):
                         author=str(author_name) if author_name else None,
                         source_url=url,
                         posted_at=self.parse_dt(node.get("datePublished")),
+                        raw_hash=getattr(self, "last_snapshot_hash", None),
                     )
                 )
         return rows
@@ -106,7 +107,9 @@ class ScrapedSource(BaseReviewSource):
         if rows:
             return rows
         return [
-            NormalizedReview(platform=self.platform, text=text, source_url=query)
+            NormalizedReview(
+                platform=self.platform, text=text, source_url=query, raw_hash=self.last_snapshot_hash
+            )
             for text in self.parse_candidates(html)
         ]
 
@@ -125,6 +128,7 @@ class ScrapedSource(BaseReviewSource):
                 platform=self.platform,
                 text=text,
                 source_url=query,
+                raw_hash=self.last_snapshot_hash,
             )
             for text in self.parse_candidates(html)
         ]
@@ -139,16 +143,19 @@ class GenericReviewPageSource(ScrapedSource):
         if not settings.enable_scraped_sources or not query.startswith("http"):
             return []
         # User explicitly supplied this URL, so we allow a best-effort parse even
-        # when robots rules are restrictive for generic crawling.
-        headers = {"User-Agent": "Mozilla/5.0"}
-        async with httpx.AsyncClient(timeout=25.0, headers=headers, follow_redirects=True) as client:
-            resp = await client.get(query)
-            resp.raise_for_status()
-            html = resp.text
+        # when robots rules are restrictive for generic crawling. Fetched via
+        # the renderer tier (P1-28) so JS-rendered pages work when configured.
+        from app.renderer.backends import get_backend
+
+        page = await get_backend().fetch(query)
+        self.last_snapshot_hash = page.snapshot_hash
+        html = page.html
         if not html:
             return []
         rows = [
-            NormalizedReview(platform=self.platform, text=text, source_url=query)
+            NormalizedReview(
+                platform=self.platform, text=text, source_url=query, raw_hash=self.last_snapshot_hash
+            )
             for text in self.parse_candidates(html)
         ]
         return rows[:120]
@@ -304,6 +311,7 @@ class BookMyShowSource(ScrapedSource):
             rating_scale="10" if rating_value is not None else None,
             author=str(author) if author else None,
             source_url=url,
+            raw_hash=getattr(self, "last_snapshot_hash", None),
         )
 
     def _extract_json_ld(self, html: str, url: str) -> list[NormalizedReview]:

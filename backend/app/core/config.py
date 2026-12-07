@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     author_hash_salt: str = "cineverity-dev-salt-change-me"
     # HMAC key for opaque pagination cursors (P1-22).
     cursor_signing_key: str = "cineverity-dev-cursor-key-change-me"
+    # Renderer tier (P1-28): http (default) | playwright.
+    renderer_backend: str = "http"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

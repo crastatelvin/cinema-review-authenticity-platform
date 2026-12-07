@@ -341,6 +341,7 @@ def _persist_reviews(db, run: Run, rows: list[dict], signal_results=None, embedd
             is_deleted=False,
             release_relative_hours=row.get("release_relative_hours"),
             release_basis=row.get("release_basis"),
+            raw_hash=row.get("raw_hash"),
         )
         db.add(review)
         db.flush()
