@@ -1,0 +1,29 @@
+{
+  "golden_set": {
+    "n": 366,
+    "sha256": "d52ae438119234b8f23bb921a87d777d746fce895ef69476add42b2c996414a5",
+    "split": "by-title seed=42 (test)"
+  },
+  "deception_v1": {
+    "auc": 1.0,
+    "pr_auc": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "n": 366,
+    "auc_per_language": {
+      "en": 1.0,
+      "hinglish": 1.0
+    },
+    "ece": 0.0
+  },
+  "sentiment_v1": {
+    "f1_macro": 0.9573,
+    "f1_per_language": {
+      "en": 0.8945,
+      "hinglish": 0.9935
+    },
+    "n": 366
+  },
+  "caveat": "Synthetic corpus (generator silver labels). Human-labeled golden set supersedes this benchmark."
+}
