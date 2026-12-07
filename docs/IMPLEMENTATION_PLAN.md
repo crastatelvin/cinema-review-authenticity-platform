@@ -1290,7 +1290,7 @@ Rules: no task starts before its blockers are `[x]`; parallel-safe work is limit
 
 - [x] **P1-01** Alembic migration 0002: `titles`, `runs`, `run_stages`, `run_events`, `sources`, `review_signals`, `review_flags`, `clusters`, extend `reviews` (`script`, `verified`, `city`, `release_relative_hours`, `rating_scale`, `cluster_id`, `author_hash`). Accept: upgrade/downgrade clean on empty DB.
 - [x] **P1-02** Title resolution service: TMDB search + year/language/release date; URL → platform + title extraction. Accept: "Animal" returns the 2023 Hindi film first; ambiguous input returns candidates.
-- [ ] **P1-03** Source planner: name vs URL; language-aware Indian source set; per-source enable flags. Accept: "Jawan" plans BMS/IMDb/TOI/Koimoi + API sources; unknown title errors clearly.
+- [x] **P1-03** Source planner: name vs URL; language-aware Indian source set; per-source enable flags. Accept: "Jawan" plans BMS/IMDb/TOI/Koimoi + API sources; unknown title errors clearly.
 - [ ] **P1-04** `POST /api/v1/titles/resolve` + `POST /api/v1/runs` with idempotency. Accept: OpenAPI schema valid; duplicate key returns same run.
 - [ ] **P1-05** Run stage orchestration with Redis Streams and per-stage events. Accept: events replayable with `Last-Event-ID`.
 - [ ] **P1-06** Coverage model: per-source success/failure/skip, partial results, aggregate `status`. Accept: blocked source shows `failed` and the run still completes.
@@ -1546,7 +1546,7 @@ Verified on 2026-12-07 with `python3 scripts/verify_plan.py`.
 | Section numbering | Regex over `## N.` and `### N.M` headings | 0–22 contiguous, no duplicates |
 | Task IDs | Extract `**P*-**`, compare per phase | 114 tasks, no duplicates, no gaps |
 | Task distribution | Count per phase | P0 18 · P1 45 · P2 19 · P3 20 · P4 12 |
-| Checkboxes | One open/done box per task ID | 114/114 (20 done, 94 open) |
+| Checkboxes | One open/done box per task ID | 114/114 (21 done, 93 open) |
 | Acceptance clauses | Every task line contains `Accept:` | 114/114 |
 | Required topics | Keyword groups for 22 non-functional areas | All present |
 | Phase sections | Checklist section exists for P0–P4 | All present |
