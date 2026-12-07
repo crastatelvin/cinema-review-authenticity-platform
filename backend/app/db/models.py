@@ -2,7 +2,23 @@ from datetime import datetime
 from enum import Enum
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import JSON, DateTime, Enum as SAEnum, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    Enum as SAEnum,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
@@ -52,12 +68,42 @@ class Review(Base):
     posted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     fake_probability: Mapped[float | None] = mapped_column(Float, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    # --- v2 additions (migration 0002, additive; existing code unaffected) ---
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("runs.id"), nullable=True, index=True)
+    source_id: Mapped[int | None] = mapped_column(ForeignKey("sources.id"), nullable=True, index=True)
+    external_id: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    identity_key: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    author_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    script: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    rating_scale: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    verified: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    city: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    cluster_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("clusters.id"), nullable=True, index=True
+    )
+    first_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False)
+    release_relative_hours: Mapped[float | None] = mapped_column(Float, nullable=True)
+    release_basis: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    timestamp_precision: Mapped[str | None] = mapped_column(String(16), nullable=True)
     movie = relationship("Movie", back_populates="reviews")
     embedding = relationship("ReviewEmbedding", uselist=False, back_populates="review")
 
 
 class ReviewEmbedding(Base):
     __tablename__ = "review_embeddings"
+    # HNSW cosine index for S2 clustering (migration 0002 creates it;
+    # declared here so `alembic check` sees model and DB agree).
+    __table_args__ = (
+        Index(
+            "ix_review_embeddings_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+    )
     review_id: Mapped[int] = mapped_column(ForeignKey("reviews.id"), primary_key=True)
     embedding: Mapped[list[float]] = mapped_column(Vector(384))
     review = relationship("Review", back_populates="embedding")
@@ -81,3 +127,191 @@ class PlatformReport(Base):
     platform: Mapped[Platform] = mapped_column(SAEnum(Platform), index=True)
     score: Mapped[float] = mapped_column(Float)
     details: Mapped[dict] = mapped_column(JSON)
+
+
+# ---------------------------------------------------------------------------
+# Schema v2 (migration 0002). Additive: v1 tables above stay untouched
+# until the P1 service rewiring migrates callers (plan §5.5). New
+# timestamps are timestamptz; ai-generated ids stay integers for now.
+# ---------------------------------------------------------------------------
+
+
+class Title(Base):
+    """Canonical film (plan §5.1). Populated by the resolver (P1-02)."""
+
+    __tablename__ = "titles"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tmdb_id: Mapped[int | None] = mapped_column(Integer, nullable=True, unique=True, index=True)
+    imdb_id: Mapped[str | None] = mapped_column(String(16), nullable=True, unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(256), index=True)
+    original_name: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    year: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    original_language: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    countries: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    runtime: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    extra_metadata: Mapped[dict | None] = mapped_column("metadata", JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+
+
+class TitleRelease(Base):
+    """One release event per (region, language, kind) — plan §8.1.
+
+    A film has many releases in India (language versions, staggered
+    rollout, overseas-first, OTT, re-release); S4 measures reviews
+    against the right one, never a single global date.
+    """
+
+    __tablename__ = "title_releases"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title_id: Mapped[int] = mapped_column(ForeignKey("titles.id"), index=True)
+    region: Mapped[str] = mapped_column(String(8))  # ISO country code, e.g. IN, AE, US
+    language: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    kind: Mapped[str] = mapped_column(String(16), default="theatrical")  # theatrical|ott|re_release
+    release_date: Mapped[datetime] = mapped_column(Date, index=True)
+    confidence: Mapped[float] = mapped_column(Float, default=1.0)
+    source: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class Run(Base):
+    """One analysis invocation (v2 successor of analysis_jobs)."""
+
+    __tablename__ = "runs"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)  # FK added with orgs (P3)
+    title_id: Mapped[int | None] = mapped_column(ForeignKey("titles.id"), nullable=True, index=True)
+    input_type: Mapped[str] = mapped_column(String(16))  # name | url
+    input_value: Mapped[str] = mapped_column(String(1024))
+    status: Mapped[str] = mapped_column(String(32), default="queued", index=True)
+    seed: Mapped[int] = mapped_column(Integer, default=42)
+    config_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    code_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    model_version_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # FK lands with model registry (P2-12)
+    timezone: Mapped[str] = mapped_column(String(64), default="Asia/Kolkata")
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    stats: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+
+
+class RunStage(Base):
+    __tablename__ = "run_stages"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("runs.id"), index=True)
+    stage: Mapped[str] = mapped_column(String(32), index=True)
+    source_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), default="queued")
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    counts: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class RunEvent(Base):
+    __tablename__ = "run_events"
+    __table_args__ = (UniqueConstraint("run_id", "seq", name="uq_run_events_run_seq"),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("runs.id"), index=True)
+    seq: Mapped[int] = mapped_column(Integer)
+    type: Mapped[str] = mapped_column(String(64))
+    payload: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+
+
+class Source(Base):
+    """Source registry + compliance (plan §7.2). A source with no
+    compliance record cannot be enabled."""
+
+    __tablename__ = "sources"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(128))
+    kind: Mapped[str] = mapped_column(String(32))  # api | web | dataset | partner
+    license_status: Mapped[str] = mapped_column(String(32), default="unknown")
+    robots_policy: Mapped[str] = mapped_column(String(32), default="unknown")
+    tos_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    rate_limit: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    allowed_paths: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    reviewed_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Cluster(Base):
+    __tablename__ = "clusters"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("runs.id"), nullable=True, index=True)
+    method: Mapped[str] = mapped_column(String(32))  # exact | minhash | embedding
+    size: Mapped[int] = mapped_column(Integer)
+    cohesion: Mapped[float | None] = mapped_column(Float, nullable=True)
+    representative_review_id: Mapped[int | None] = mapped_column(ForeignKey("reviews.id"), nullable=True)
+    meta: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+
+
+class ReviewSignal(Base):
+    """Per-review, per-signal values (plan §9). Missing signal is a row
+    with available=False or no row at all — never value 0.0."""
+
+    __tablename__ = "review_signals"
+    __table_args__ = (UniqueConstraint("review_id", "signal", "model_version", name="uq_review_signals"),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    review_id: Mapped[int] = mapped_column(ForeignKey("reviews.id"), index=True)
+    signal: Mapped[str] = mapped_column(String(32), index=True)  # S1..S12
+    value: Mapped[float] = mapped_column(Float)
+    confidence: Mapped[float] = mapped_column(Float, default=1.0)
+    available: Mapped[bool] = mapped_column(Boolean, default=True)
+    evidence: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    model_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class ReviewFlag(Base):
+    __tablename__ = "review_flags"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    review_id: Mapped[int] = mapped_column(ForeignKey("reviews.id"), index=True)
+    code: Mapped[str] = mapped_column(String(64), index=True)
+    severity: Mapped[str] = mapped_column(String(16))
+    weight: Mapped[float] = mapped_column(Float, default=0.0)
+    evidence: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+
+
+class Baseline(Base):
+    """Cohort priors for S4/S6/S9 (plan §10.7). Versioned; a run names
+    the version it used."""
+
+    __tablename__ = "baselines"
+    __table_args__ = (
+        UniqueConstraint("dimension", "cohort_key", "metric", "version", name="uq_baselines"),
+    )
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    dimension: Mapped[str] = mapped_column(String(32))  # language | language_genre_year | ...
+    cohort_key: Mapped[str] = mapped_column(String(128))
+    metric: Mapped[str] = mapped_column(String(64))
+    value: Mapped[float] = mapped_column(Float)
+    n: Mapped[int] = mapped_column(Integer, default=0)
+    source: Mapped[str] = mapped_column(String(128))
+    version: Mapped[str] = mapped_column(String(32))
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+
+
+class RunScore(Base):
+    """Immutable, versioned score rows (plan §5.1). Rescoring writes a
+    new row; history is never mutated."""
+
+    __tablename__ = "run_scores"
+    __table_args__ = (
+        CheckConstraint("risk_overall BETWEEN 0 AND 100", name="ck_run_scores_risk_range"),
+        Index(
+            "uq_run_scores_current",
+            "run_id",
+            unique=True,
+            postgresql_where=text("is_current"),
+        ),
+    )
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("runs.id"), index=True)
+    model_version_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    weights_version: Mapped[str] = mapped_column(String(64))
+    risk_overall: Mapped[float] = mapped_column(Float)
+    ci_low: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ci_high: Mapped[float | None] = mapped_column(Float, nullable=True)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    is_current: Mapped[bool] = mapped_column(Boolean, default=True)
