@@ -1,0 +1,63 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "cineverity-api"
+version = "1.0.0"
+description = "Cineverity — review authenticity analysis API"
+requires-python = ">=3.11"
+
+# Runtime dependencies: only what backend/app imports.
+# Training-only packages (pandas, scikit-learn, datasets) live in the
+# `training` extra so they never enter the production image.
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "pydantic-settings",
+    "sqlalchemy",
+    "alembic",
+    "psycopg[binary]",
+    "pgvector",
+    "celery",
+    "redis",
+    "httpx",
+    "selectolax>=1.0",
+    "asyncpraw",
+    "transformers",
+    "sentence-transformers",
+    "langdetect",
+    "slowapi",
+    "prometheus-fastapi-instrumentator",
+    "sentry-sdk",
+    "structlog",
+]
+
+[project.optional-dependencies]
+training = [
+    "pandas",
+    "scikit-learn",
+    "datasets",
+    "torch",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+]
+
+[tool.uv]
+package = false
+
+# CPU-only torch: the default PyPI wheel bundles CUDA (~2.5 GB) and is
+# never used — inference runs on CPU (plan P0-02, P2 ONNX migration).
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
