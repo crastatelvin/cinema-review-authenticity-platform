@@ -225,7 +225,7 @@ class IMDBSource(ScrapedSource):
                         rating_scale="10",
                         author=record.get("author") or None,
                         posted_at=self.parse_dt(record.get("date")),
-                        source_url=record.get("url") or None,
+                        source_url=record.get("url") or f"corpus://imdb/{record.get('imdb_id') or record.get('title')}",
                     )
                 )
         if not rows:

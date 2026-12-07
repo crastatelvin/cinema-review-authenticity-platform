@@ -201,7 +201,11 @@ def normalize_row(row: dict, fetched_at: datetime | None = None) -> dict:
         out["language"] = detect_language_v1(out["text"], script)
     scale = out.get("rating_scale") or PLATFORM_RATING_SCALES.get(out.get("platform", ""), "10")
     out["rating_scale"] = scale
-    out["rating"] = normalize_rating(out.get("rating"), scale)
+    raw_rating = out.get("rating")
+    out["rating"] = normalize_rating(raw_rating, scale)
+    if raw_rating is not None and out["rating"] is None:
+        # Let the quality gate (P1-40) count this instead of dropping silently.
+        out["_rating_out_of_range"] = True
     posted_at, precision = parse_timestamp(out.get("posted_at"), fetched_at)
     out["posted_at"] = posted_at
     out["timestamp_precision"] = precision

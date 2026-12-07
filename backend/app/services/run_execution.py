@@ -47,6 +47,7 @@ from app.engine.aggregation import aggregate_run
 from app.engine.baselines import expected_language_distribution, get_baseline
 from app.engine.explanations import run_waterfall
 from app.engine.language_mix import language_mix_analysis
+from app.engine.quality import validate_row
 from app.engine.scoring import platform_divergences
 from app.engine.signals import compute_signals, content_hash_for, identity_key_for
 from app.engine.temporal import temporal_analysis
@@ -571,8 +572,21 @@ def execute_run(run_id: int) -> str:
             # --- normalize (P1-07: script/language, rating scale, author hash) ---
             current_stage = _start_stage(db, run.id, "normalize")
             rows = [normalize_row(r) for r in rows]
+            # Quality gate (P1-40): quarantine bad rows with reasons,
+            # degrade (null/redact) repairable ones — never silent drops.
+            quality: dict[str, dict[str, int]] = {"quarantined": {}, "degraded": {}}
+            kept_rows = []
+            for row in rows:
+                outcome = validate_row(row)
+                bucket = quality[outcome["status"]] if outcome["status"] != "ok" else None
+                if bucket is not None:
+                    for reason in outcome["reasons"]:
+                        bucket[reason] = bucket.get(reason, 0) + 1
+                if outcome["status"] != "quarantined":
+                    kept_rows.append(row)
+            rows = kept_rows
             _annotate_release_timing(db, run, rows)
-            _finish_stage(db, current_stage, "completed", {"reviews": len(rows)})
+            _finish_stage(db, current_stage, "completed", {"reviews": len(rows), "quality": quality})
 
             # --- dedupe (exact-match for now; clustering is P2-06) ---
             _check_cancelled(db, run)
@@ -694,6 +708,7 @@ def execute_run(run_id: int) -> str:
                 "language_mix": language_mix,
                 "aggregation": aggregation,
                 "waterfall": waterfall,
+                "quality": quality,
                 "persisted": persisted,
                 **({"provider_ratings": provider_ratings} if provider_ratings else {}),
             }
