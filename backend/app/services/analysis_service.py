@@ -75,7 +75,7 @@ def analyze_reviews(raw_reviews: list[dict]) -> dict:
 SOURCE_TIMEOUT_SECONDS = 35.0
 
 
-async def collect_reviews(query: str) -> tuple[list[dict], list[dict]]:
+async def collect_reviews(query: str) -> tuple[list[dict], list[dict], dict]:
     sources = [TMDBSource(), RedditSource(), OMDBSource()]
     if query.startswith("http"):
         sources.extend(
@@ -100,7 +100,13 @@ async def collect_reviews(query: str) -> tuple[list[dict], list[dict]]:
     results = await asyncio.gather(*tasks, return_exceptions=True)
     rows: list[dict] = []
     failures: list[dict] = []
+    provider_ratings: dict[str, dict] = {}
     for source, result in zip(sources, results):
+        # Baseline metadata (e.g. OMDb aggregate ratings, P0-06) is
+        # harvested whatever the fetch outcome was.
+        ratings = getattr(source, "provider_ratings", None)
+        if ratings:
+            provider_ratings[getattr(source, "platform", type(source).__name__)] = ratings
         if isinstance(result, BaseException):
             failures.append(
                 {
@@ -122,7 +128,7 @@ async def collect_reviews(query: str) -> tuple[list[dict], list[dict]]:
                     "source_url": rv.source_url,
                 }
             )
-    return rows, failures
+    return rows, failures, provider_ratings
 
 
 def create_job(query: str) -> int:
@@ -143,7 +149,7 @@ def run_job(job_id: int):
         db.commit()
 
         try:
-            raw_reviews, source_failures = asyncio.run(collect_reviews(job.query))
+            raw_reviews, source_failures, provider_ratings = asyncio.run(collect_reviews(job.query))
             if not raw_reviews:
                 raise ValueError(
                     "No reviews fetched from configured sources for the provided query. "
@@ -153,6 +159,8 @@ def run_job(job_id: int):
             # Coverage transparency (P0-05): failed sources are part of the
             # persisted result, never silently omitted.
             analysis["source_failures"] = source_failures
+            if provider_ratings:
+                analysis["provider_ratings"] = provider_ratings
 
             movie = Movie(title=job.query, created_at=datetime.utcnow())
             db.add(movie)

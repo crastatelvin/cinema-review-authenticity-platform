@@ -55,11 +55,18 @@ class TMDBSource(BaseReviewSource):
 class OMDBSource(BaseReviewSource):
     platform = "omdb"
 
+    def __init__(self) -> None:
+        # Provider aggregate ratings are baseline metadata, not reviews
+        # (P0-06). They are collected into `provider_ratings` by
+        # collect_reviews and persisted with the run result.
+        self.provider_ratings: dict[str, str] = {}
+
     async def fetch_reviews(self, query: str) -> list[NormalizedReview]:
         if not settings.omdb_api_key:
             return []
-        # OMDb returns aggregate ratings, not full user review text.
-        # Convert rating providers into normalized pseudo-reviews for cross-platform weighting.
+        # OMDb returns aggregate ratings, not user review text. Never
+        # synthesize pseudo-review text from them (P0-06); record the
+        # provider ratings as baseline metadata instead.
         url = "https://www.omdbapi.com/"
         params = {"apikey": settings.omdb_api_key, "t": query}
         async with httpx.AsyncClient(timeout=20.0) as client:
@@ -68,18 +75,12 @@ class OMDBSource(BaseReviewSource):
             data = response.json()
         if data.get("Response") != "True":
             return []
-        rows = []
-        for rating in data.get("Ratings", []):
-            rows.append(
-                NormalizedReview(
-                    platform=self.platform,
-                    text=f'{rating.get("Source")} rating for {data.get("Title")}: {rating.get("Value")}',
-                    author=rating.get("Source"),
-                    language="en",
-                    source_url=data.get("Website") if data.get("Website") not in {"N/A", None} else None,
-                )
-            )
-        return rows
+        self.provider_ratings = {
+            rating["Source"]: rating["Value"]
+            for rating in data.get("Ratings", [])
+            if rating.get("Source")
+        }
+        return []
 
 
 class RedditSource(BaseReviewSource):

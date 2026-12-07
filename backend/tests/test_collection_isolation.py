@@ -39,7 +39,7 @@ def patched_sources(monkeypatch):
 
 
 def test_one_broken_source_still_completes(patched_sources):
-    rows, failures = asyncio.run(analysis_service.collect_reviews("Jawan"))
+    rows, failures, _provider_ratings = asyncio.run(analysis_service.collect_reviews("Jawan"))
     assert len(rows) == 1
     assert rows[0]["platform"] == "tmdb"
     platforms_failed = {f["platform"] for f in failures}
