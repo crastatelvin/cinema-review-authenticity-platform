@@ -13,9 +13,9 @@ import hashlib
 from collections import Counter
 from dataclasses import dataclass, field
 
+from app.engine.sentiment_v1 import sentiment_v1
 from app.engine.templates import ALL_PHRASES
 from app.ml.fake_detector import predict_fake_probability
-from app.ml.sentiment import sentiment_score
 
 MODEL_VERSION_INTERIM = "interim-v1"
 
@@ -115,7 +115,7 @@ def compute_signals(rows: list[dict]) -> list[tuple[list[SignalResult], list[Fla
         # S5 — rating/text consistency (only when a rating exists)
         rating = row.get("rating")
         if rating is not None:
-            sentiment = sentiment_score(text)
+            sentiment, lexicon = sentiment_v1(text, row.get("language"))
             r_norm = 2 * (float(rating) / 10) - 1
             raw_mismatch = abs(r_norm - sentiment)  # [0, 2] per plan §9
             signals.append(
@@ -123,7 +123,7 @@ def compute_signals(rows: list[dict]) -> list[tuple[list[SignalResult], list[Fla
                     "S5",
                     round(raw_mismatch / 2, 4),
                     0.5,
-                    {"sentiment": sentiment, "rating_normalized": r_norm, "raw_mismatch": raw_mismatch},
+                    {"sentiment": sentiment, "lexicon": lexicon, "rating_normalized": r_norm, "raw_mismatch": raw_mismatch},
                     MODEL_VERSION_INTERIM,
                 )
             )
