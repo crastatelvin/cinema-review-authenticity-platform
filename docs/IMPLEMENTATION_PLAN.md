@@ -1299,7 +1299,7 @@ Rules: no task starts before its blockers are `[x]`; parallel-safe work is limit
 - [x] **P1-09** Reddit adapter v2: multi-subreddit (`bollywood`, `IndianCinema`, `kollywood`, `tollywood`, `MalayalamMovies`), comments as reviews with timestamps. Accept: 50+ items for a 2023 release.
 - [x] **P1-10** YouTube adapter: trailer comments via Data API, quota-aware, timestamps. Accept: comments persisted with `posted_at`.
 - [x] **P1-11** IMDb adapter: resolve title ID; parse reviews only where policy permits; otherwise use the research corpus. Accept: adapter fails soft with a coverage note.
-- [ ] **P1-12** BookMyShow adapter: JSON/HTML parse behind a compliance flag; rating, date, verified if exposed. Accept: fixture-based tests; disabled by default until access is confirmed.
+- [x] **P1-12** BookMyShow adapter: JSON/HTML parse behind a compliance flag; rating, date, verified if exposed. Accept: fixture-based tests; disabled by default until access is confirmed.
 - [ ] **P1-13** TOI / Koimoi / Bollywood Hungama adapters with fixtures and timestamps. Accept: each parses ≥ 10 reviews from saved pages.
 - [ ] **P1-14** Per-review signal computation and persistence (`review_signals`, `review_flags`). Accept: every stored review has at least S1–S3.
 - [ ] **P1-15** Per-review risk with coverage-aware weights (missing ≠ 0). Accept: unit tests prove renormalization.
@@ -1546,7 +1546,7 @@ Verified on 2026-12-07 with `python3 scripts/verify_plan.py`.
 | Section numbering | Regex over `## N.` and `### N.M` headings | 0–22 contiguous, no duplicates |
 | Task IDs | Extract `**P*-**`, compare per phase | 114 tasks, no duplicates, no gaps |
 | Task distribution | Count per phase | P0 18 · P1 45 · P2 19 · P3 20 · P4 12 |
-| Checkboxes | One open/done box per task ID | 114/114 (29 done, 85 open) |
+| Checkboxes | One open/done box per task ID | 114/114 (30 done, 84 open) |
 | Acceptance clauses | Every task line contains `Accept:` | 114/114 |
 | Required topics | Keyword groups for 22 non-functional areas | All present |
 | Phase sections | Checklist section exists for P0–P4 | All present |

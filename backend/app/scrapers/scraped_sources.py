@@ -178,9 +178,128 @@ class LetterboxdSource(ScrapedSource):
 
 
 class BookMyShowSource(ScrapedSource):
+    """BookMyShow reviews (P1-12), behind the compliance flag.
+
+    Access posture: the public site is bot-protected and client-rendered
+    (measured 403 challenge, plan §7.5), so this adapter is DISABLED by
+    default and the planner keeps BMS partner-gated (P1-30). When an
+    operator enables scraped sources for a *permitted* page (partner
+    feed URL or user-supplied URL), extraction order is: JSON-LD
+    ``Review`` objects -> embedded ``__NEXT_DATA__`` JSON -> DOM
+    selectors. JSON first: far more stable than scraping class names.
+    """
+
     platform = "bookmyshow"
     allowed_domains = ("bookmyshow.com",)
     selectors = (".review-text", '[data-testid="review-text"]', ".styles__ReviewText")
+
+    def __init__(self) -> None:
+        self.coverage_note: str | None = None
+
+    async def fetch_reviews(self, query: str) -> list[NormalizedReview]:
+        if not settings.enable_scraped_sources:
+            self.coverage_note = (
+                "BookMyShow disabled: partner access pending and scraped "
+                "sources off (ENABLE_SCRAPED_SOURCES=false)"
+            )
+            return []
+        if not query.startswith("http"):
+            self.coverage_note = "BookMyShow requires a permitted movie-page URL"
+            return []
+        if self.allowed_domains and not any(d in query for d in self.allowed_domains):
+            return []
+        html = await self.fetch_html(query)
+        if not html:
+            self.coverage_note = "BookMyShow page not fetched (robots or network)"
+            return []
+        rows = self._extract_json_ld(html, query) or self._extract_next_data(html, query)
+        if not rows:
+            rows = [
+                NormalizedReview(platform=self.platform, text=text, source_url=query)
+                for text in self.parse_candidates(html)
+            ]
+        if not rows:
+            self.coverage_note = "BookMyShow page fetched but no reviews parsed (JS-rendered or challenged)"
+        return rows
+
+    def _review_from_fields(self, body, rating, date, author, url) -> NormalizedReview | None:
+        text = self.normalize_text(body or "")
+        if len(text) < 20:
+            return None
+        try:
+            rating_value = float(rating) if rating is not None else None
+        except (TypeError, ValueError):
+            rating_value = None
+        return NormalizedReview(
+            platform=self.platform,
+            text=text,
+            rating=rating_value,
+            rating_scale="10" if rating_value is not None else None,
+            author=str(author) if author else None,
+            source_url=url,
+        )
+
+    def _extract_json_ld(self, html: str, url: str) -> list[NormalizedReview]:
+        import json as _json
+        import re as _re
+
+        rows: list[NormalizedReview] = []
+        for block in _re.findall(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>', html, _re.S | _re.I):
+            try:
+                data = _json.loads(block)
+            except ValueError:
+                continue
+            for node in self._walk_json(data):
+                if str(node.get("@type", "")).lower() != "review":
+                    continue
+                rating = (node.get("reviewRating") or {}).get("ratingValue")
+                author = node.get("author")
+                author_name = author.get("name") if isinstance(author, dict) else author
+                review = self._review_from_fields(
+                    node.get("reviewBody"), rating, node.get("datePublished"), author_name, url
+                )
+                if review:
+                    # datePublished is not carried by _review_from_fields; set here.
+                    review.posted_at = self.parse_dt(node.get("datePublished"))
+                    rows.append(review)
+        return rows
+
+    def _extract_next_data(self, html: str, url: str) -> list[NormalizedReview]:
+        import json as _json
+        import re as _re
+
+        match = _re.search(r'<script[^>]+id="__NEXT_DATA__"[^>]*>(.*?)</script>', html, _re.S | _re.I)
+        if not match:
+            return []
+        try:
+            data = _json.loads(match.group(1))
+        except ValueError:
+            return []
+        rows: list[NormalizedReview] = []
+        for node in self._walk_json(data):
+            body = node.get("reviewBody") or node.get("reviewText") or node.get("userReview")
+            if not isinstance(body, str):
+                continue
+            rating = node.get("rating", node.get("starRating", node.get("ratingValue")))
+            date = node.get("datePublished") or node.get("date") or node.get("createdAt")
+            author = node.get("author") or node.get("userName") or node.get("user")
+            review = self._review_from_fields(body, rating, date, author, url)
+            if review:
+                review.posted_at = self.parse_dt(date)
+                verified = node.get("verified")
+                review.verified = verified if isinstance(verified, bool) else None
+                rows.append(review)
+        return rows
+
+    @staticmethod
+    def _walk_json(node):
+        if isinstance(node, dict):
+            yield node
+            for value in node.values():
+                yield from BookMyShowSource._walk_json(value)
+        elif isinstance(node, list):
+            for item in node:
+                yield from BookMyShowSource._walk_json(item)
 
 
 class KoimoiSource(ScrapedSource):
