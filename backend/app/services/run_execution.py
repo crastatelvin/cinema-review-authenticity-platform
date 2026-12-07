@@ -380,6 +380,28 @@ def _persist_reviews(db, run: Run, rows: list[dict], signal_results=None, embedd
     if signal_results is None:
         signal_results = compute_signals(rows)
     now = _now()
+
+    # Identity lifecycle (P1-41): match this run's reviews against the
+    # latest prior snapshot for the same title. Edits keep identity
+    # (basis excludes content); vanished reviews are marked deleted.
+    lifecycle = {"edited": 0, "removed": 0, "unchanged": 0, "new": 0}
+    prior_by_identity: dict[str, Review] = {}
+    if run.title_id:
+        prior_rows = (
+            db.query(Review)
+            .join(Run, Review.run_id == Run.id)
+            .filter(
+                Run.title_id == run.title_id,
+                Review.run_id != run.id,
+                Review.identity_key.isnot(None),
+            )
+            .order_by(Review.id)
+            .all()
+        )
+        for prior in prior_rows:
+            prior_by_identity[prior.identity_key] = prior
+    seen_identities: set[str] = set()
+
     movie = Movie(title=run.input_value)
     db.add(movie)
     db.flush()
@@ -389,6 +411,19 @@ def _persist_reviews(db, run: Run, rows: list[dict], signal_results=None, embedd
     embedding_count = 0
     for index, (row, (signals, flags)) in enumerate(zip(rows, signal_results)):
         content_hash = content_hash_for(row)
+        identity_key = identity_key_for(row)
+        prior = prior_by_identity.get(identity_key)
+        first_seen = prior.first_seen_at if (prior is not None and prior.first_seen_at) else now
+        if prior is not None:
+            seen_identities.add(identity_key)
+            if prior.content_hash != content_hash:
+                lifecycle["edited"] += 1
+                prior.is_deleted = True
+            else:
+                lifecycle["unchanged"] += 1
+                prior.last_seen_at = now
+        else:
+            lifecycle["new"] += 1
         try:
             platform = Platform(row.get("platform") or "generic_web")
         except ValueError:
@@ -412,10 +447,11 @@ def _persist_reviews(db, run: Run, rows: list[dict], signal_results=None, embedd
             timestamp_precision=row.get("timestamp_precision"),
             fake_probability=s1_value,
             content_hash=content_hash,
-            identity_key=identity_key_for(row, content_hash),
-            first_seen_at=now,
+            identity_key=identity_key,
+            first_seen_at=first_seen,
             last_seen_at=now,
             is_deleted=False,
+            external_id=row.get("external_id"),
             release_relative_hours=row.get("release_relative_hours"),
             release_basis=row.get("release_basis"),
             raw_hash=row.get("raw_hash"),
@@ -457,12 +493,17 @@ def _persist_reviews(db, run: Run, rows: list[dict], signal_results=None, embedd
                 )
             )
             flag_count += 1
+    for identity, prior in prior_by_identity.items():
+        if identity not in seen_identities and not prior.is_deleted:
+            prior.is_deleted = True
+            lifecycle["removed"] += 1
     db.commit()
     return {
         "reviews_persisted": len(rows),
         "signals": signal_count,
         "flags": flag_count,
         "embeddings_written": embedding_count,
+        "lifecycle": lifecycle,
     }
 
 

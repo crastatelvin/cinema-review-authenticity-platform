@@ -45,6 +45,8 @@ class NormalizedReview:
     verified: bool | None = None
     # Renderer snapshot provenance (P1-28): sha256 of the HTML parsed.
     raw_hash: str | None = None
+    # Platform-native review id when the source exposes one (P1-41).
+    external_id: str | None = None
 
 
 class BaseReviewSource:

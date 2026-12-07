@@ -65,6 +65,7 @@ class TMDBSource(BaseReviewSource):
                             language=item.get("iso_639_1") or "en",
                             source_url=item.get("url"),
                             posted_at=self.parse_dt(item.get("created_at")),
+                            external_id=str(item["id"]) if item.get("id") else None,
                         )
                     )
                 await asyncio.sleep(self.crawl_delay_seconds)
@@ -151,6 +152,7 @@ class RedditSource(BaseReviewSource):
                         author=str(submission.author) if submission.author else None,
                         source_url=url,
                         posted_at=datetime_from_epoch(submission.created_utc),
+                        external_id=str(submission.id) if getattr(submission, "id", None) else None,
                     )
                 )
         # Top-level comments are reviews too (P1-09).
@@ -174,6 +176,7 @@ class RedditSource(BaseReviewSource):
                     author=str(comment.author) if getattr(comment, "author", None) else None,
                     source_url=url,
                     posted_at=datetime_from_epoch(getattr(comment, "created_utc", None)),
+                    external_id=str(comment.id) if getattr(comment, "id", None) else None,
                 )
             )
 
@@ -256,6 +259,7 @@ class YouTubeSource(BaseReviewSource):
                     author=snippet.get("authorDisplayName"),
                     source_url=f"https://www.youtube.com/watch?v={video_id}",
                     posted_at=self.parse_dt(snippet.get("publishedAt")),
+                    external_id=item.get("snippet", {}).get("topLevelComment", {}).get("id"),
                 )
             )
         return rows

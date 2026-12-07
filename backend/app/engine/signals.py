@@ -43,8 +43,14 @@ def content_hash_for(row: dict) -> str:
     return hashlib.sha256(basis.encode()).hexdigest()
 
 
-def identity_key_for(row: dict, content_hash: str) -> str:
-    basis = f"{row.get('platform')}|{row.get('source_url')}|{content_hash}"
+def identity_key_for(row: dict, content_hash: str | None = None) -> str:
+    """Stable review identity across edits (P1-41, plan §5.4).
+
+    Basis: platform | external_id (preferred) | source_url. Deliberately
+    excludes content so an edited review keeps its identity and the
+    lifecycle detector can match old vs new versions.
+    """
+    basis = f"{row.get('platform')}|{row.get('external_id') or row.get('source_url') or ''}"
     return hashlib.sha256(basis.encode()).hexdigest()
 
 

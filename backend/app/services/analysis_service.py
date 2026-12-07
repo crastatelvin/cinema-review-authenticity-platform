@@ -52,6 +52,7 @@ def review_to_row(rv) -> dict:
         "rating_scale": getattr(rv, "rating_scale", None),
         "verified": getattr(rv, "verified", None),
         "raw_hash": getattr(rv, "raw_hash", None),
+        "external_id": getattr(rv, "external_id", None),
     }
 
 
