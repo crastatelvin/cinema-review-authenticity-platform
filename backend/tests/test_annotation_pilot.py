@@ -38,7 +38,14 @@ def test_annotation_pilot_500(factory, monkeypatch):
     monkeypatch.setattr("app.engine.signals.predict_fake_probability", lambda t: 0.1)
 
     corpus = [json.loads(line) for line in CORPUS.read_text(encoding="utf-8").splitlines()]
-    pilot = corpus[:500]
+    # Stratified pilot: 100 reviews per generator label (deterministic
+    # evenly-spaced picks), so every class is represented in the pilot.
+    pilot = []
+    for label in ("organic", "template_spam", "rating_mismatch", "duplicate_campaign", "pre_release_burst"):
+        of_label = [r for r in corpus if r["label"] == label]
+        step = max(1, len(of_label) // 100)
+        pilot.extend(of_label[::step][:100])
+    assert len(pilot) == 500
 
     with factory() as db:
         movie = Movie(title="Pilot Film")
