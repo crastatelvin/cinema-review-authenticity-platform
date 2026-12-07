@@ -1276,7 +1276,7 @@ Rules: no task starts before its blockers are `[x]`; parallel-safe work is limit
 - [x] **P0-07** Move robots fetch off the event loop; cache per domain with TTL. Accept: no blocking call in async path.
 - [x] **P0-08** Remove `NEXT_PUBLIC_API_KEY` from the client; proxy through a server route or use session auth. Accept: bundle contains no API key.
 - [x] **P0-09** Apply rate limiting to public endpoints; authenticate `/metrics` or bind it internally. Accept: 429 works; metrics not public.
-- [ ] **P0-10** Add `.env` validation and startup checks (DB, Redis, model availability). Accept: misconfig fails fast with a clear message.
+- [x] **P0-10** Add `.env` validation and startup checks (DB, Redis, model availability). Accept: misconfig fails fast with a clear message.
 - [ ] **P0-11** Fix the empty platform chart (correct Recharts gradient/defs placement, explicit height). Accept: chart renders with data.
 - [ ] **P0-12** Delete dead code: `ReviewPayload` if unused, `AnalyzeRequest.platforms` or implement it, unused cache helper. Accept: grep-clean; tests pass.
 - [x] **P0-13** Brand integration: logo assets, navbar mark, hero logo, favicon, OG image, metadata. Accept: build passes; assets return 200; README logo unchanged.
@@ -1546,7 +1546,7 @@ Verified on 2026-12-07 with `python3 scripts/verify_plan.py`.
 | Section numbering | Regex over `## N.` and `### N.M` headings | 0–22 contiguous, no duplicates |
 | Task IDs | Extract `**P*-**`, compare per phase | 114 tasks, no duplicates, no gaps |
 | Task distribution | Count per phase | P0 18 · P1 45 · P2 19 · P3 20 · P4 12 |
-| Checkboxes | One open/done box per task ID | 114/114 (11 done, 103 open) |
+| Checkboxes | One open/done box per task ID | 114/114 (12 done, 102 open) |
 | Acceptance clauses | Every task line contains `Accept:` | 114/114 |
 | Required topics | Keyword groups for 22 non-functional areas | All present |
 | Phase sections | Checklist section exists for P0–P4 | All present |

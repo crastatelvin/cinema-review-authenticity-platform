@@ -1,4 +1,7 @@
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+SUPPORTED_DATABASE_SCHEMES = {"postgresql+psycopg", "postgresql", "postgres", "sqlite"}
 
 
 class Settings(BaseSettings):
@@ -18,6 +21,31 @@ class Settings(BaseSettings):
     allow_cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    # P0-10: misconfiguration must fail fast with a clear message, not
+    # surface later as a connection error deep inside a request/job.
+    @field_validator("database_url")
+    @classmethod
+    def _database_url_supported(cls, value: str) -> str:
+        if not value or "://" not in value:
+            raise ValueError(
+                "DATABASE_URL must be a non-empty SQLAlchemy URL, "
+                "e.g. postgresql+psycopg://user:pass@host:5432/dbname"
+            )
+        scheme = value.split("://", 1)[0]
+        if scheme not in SUPPORTED_DATABASE_SCHEMES:
+            raise ValueError(
+                f"DATABASE_URL scheme {scheme!r} is not supported; "
+                f"use one of {sorted(SUPPORTED_DATABASE_SCHEMES)}"
+            )
+        return value
+
+    @field_validator("redis_url", "celery_broker_url", "celery_result_backend")
+    @classmethod
+    def _redis_url_present(cls, value: str) -> str:
+        if not value or "://" not in value:
+            raise ValueError("Redis URLs must be non-empty, e.g. redis://redis:6379/0")
+        return value
 
 
 settings = Settings()

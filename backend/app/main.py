@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from prometheus_fastapi_instrumentator import Instrumentator
 import sentry_sdk
+import structlog
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
@@ -13,9 +14,13 @@ from app.api.routes.health import router as health_router
 from app.core.config import settings
 from app.core.limiter import limiter
 from app.core.logging import configure_logging
+from app.core.startup import validate_startup_config
 from app.security import require_api_key
 
 configure_logging()
+logger = structlog.get_logger(__name__)
+for _warning in validate_startup_config(settings):
+    logger.warning("startup_config_warning", detail=_warning)
 sentry_sdk.init(dsn=None, traces_sample_rate=0.0)
 
 app = FastAPI(title=settings.app_name)
