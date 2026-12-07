@@ -9,6 +9,7 @@ from slowapi.middleware import SlowAPIMiddleware
 
 from app.api.routes.analyze import router as analyze_router
 from app.api.routes.annotations import router as annotations_router
+from app.api.routes.auth import router as auth_router
 from app.api.routes.chat import router as chat_router
 from app.api.routes.health import router as health_router
 from app.api.routes.models import router as models_router
@@ -64,6 +65,8 @@ app.include_router(titles_router, dependencies=[Depends(require_api_key)])
 app.include_router(runs_router, dependencies=[Depends(require_api_key)])
 app.include_router(annotations_router, dependencies=[Depends(require_api_key)])
 app.include_router(models_router, dependencies=[Depends(require_api_key)])
+# Auth routes manage their own credential checks (session cookie or legacy key).
+app.include_router(auth_router)
 
 Instrumentator().instrument(app)
 

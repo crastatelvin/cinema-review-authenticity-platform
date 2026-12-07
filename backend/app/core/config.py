@@ -30,6 +30,13 @@ class Settings(BaseSettings):
     cursor_signing_key: str = "cineverity-dev-cursor-key-change-me"
     # Renderer tier (P1-28): http (default) | playwright.
     renderer_backend: str = "http"
+    # Auth (P3-01): magic-link sessions; OIDC fields ready for an IdP.
+    magic_link_ttl_minutes: int = 30
+    session_ttl_days: int = 14
+    magic_link_outbox_path: str = ""
+    oidc_issuer_url: str = ""
+    oidc_client_id: str = ""
+    oidc_client_secret: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

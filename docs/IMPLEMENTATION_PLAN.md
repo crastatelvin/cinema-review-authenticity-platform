@@ -1358,7 +1358,7 @@ Rules: no task starts before its blockers are `[x]`; parallel-safe work is limit
 
 ### P3 — Product and research depth (4–5 weeks)
 
-- [ ] **P3-01** Auth: OIDC + magic link; sessions. Accept: login/logout/me work.
+- [x] **P3-01** Auth: OIDC + magic link; sessions. Accept: login/logout/me work.
 - [ ] **P3-02** Orgs, memberships, RBAC. Accept: cross-org access denied by test.
 - [ ] **P3-03** Scoped API keys + quotas + usage metering. Accept: revoked key fails; quota returns 429.
 - [ ] **P3-04** Dashboard, wizard, command palette, settings. Accept: new user completes a run unaided.
@@ -1546,7 +1546,7 @@ Verified on 2026-12-07 with `python3 scripts/verify_plan.py`.
 | Section numbering | Regex over `## N.` and `### N.M` headings | 0–22 contiguous, no duplicates |
 | Task IDs | Extract `**P*-**`, compare per phase | 114 tasks, no duplicates, no gaps |
 | Task distribution | Count per phase | P0 18 · P1 45 · P2 19 · P3 20 · P4 12 |
-| Checkboxes | One open/done box per task ID | 114/114 (80 done, 34 open) |
+| Checkboxes | One open/done box per task ID | 114/114 (81 done, 33 open) |
 | Acceptance clauses | Every task line contains `Accept:` | 114/114 |
 | Required topics | Keyword groups for 22 non-functional areas | All present |
 | Phase sections | Checklist section exists for P0–P4 | All present |
