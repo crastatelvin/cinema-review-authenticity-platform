@@ -3,12 +3,25 @@ from __future__ import annotations
 import asyncio
 import random
 import re
+import time
 from dataclasses import dataclass
 from datetime import datetime
 from urllib import robotparser
 from urllib.parse import urlparse
 
 import httpx
+
+
+# Per-domain robots.txt cache (P0-07): netloc -> (expires_at_monotonic, parser).
+_ROBOTS_CACHE: dict[str, tuple[float, robotparser.RobotFileParser]] = {}
+ROBOTS_TTL_SECONDS = 3600.0
+
+
+def _read_robots(robots_url: str) -> robotparser.RobotFileParser:
+    rp = robotparser.RobotFileParser()
+    rp.set_url(robots_url)
+    rp.read()
+    return rp
 
 
 USER_AGENTS = [
@@ -36,12 +49,21 @@ class BaseReviewSource:
 
     async def can_fetch(self, url: str) -> bool:
         parts = urlparse(url)
-        robots_url = f"{parts.scheme}://{parts.netloc}/robots.txt"
-        rp = robotparser.RobotFileParser()
-        rp.set_url(robots_url)
+        cache_key = parts.netloc
+        now = time.monotonic()
+        cached = _ROBOTS_CACHE.get(cache_key)
+        if cached is None or cached[0] <= now:
+            robots_url = f"{parts.scheme}://{parts.netloc}/robots.txt"
+            try:
+                # P0-07: robots.txt fetching is blocking network IO; keep
+                # it off the event loop.
+                rp = await asyncio.to_thread(_read_robots, robots_url)
+            except Exception:
+                return True
+            _ROBOTS_CACHE[cache_key] = (now + ROBOTS_TTL_SECONDS, rp)
+            cached = _ROBOTS_CACHE[cache_key]
         try:
-            rp.read()
-            return rp.can_fetch(USER_AGENTS[0], url)
+            return cached[1].can_fetch(USER_AGENTS[0], url)
         except Exception:
             return True
 

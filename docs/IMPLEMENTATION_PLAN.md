@@ -1273,7 +1273,7 @@ Rules: no task starts before its blockers are `[x]`; parallel-safe work is limit
 - [x] **P0-04** CI imports the app and runs a boot smoke test (`python -c "from app.main import app"`, health check). Accept: CI fails on import error.
 - [x] **P0-05** Per-source isolation: `gather(return_exceptions=True)`, per-source timeout, record failures. Accept: one blocked source still completes a run.
 - [x] **P0-06** OMDb: stop synthesizing reviews; store provider ratings as baseline metadata. Accept: no pseudo-review text in `reviews`.
-- [ ] **P0-07** Move robots fetch off the event loop; cache per domain with TTL. Accept: no blocking call in async path.
+- [x] **P0-07** Move robots fetch off the event loop; cache per domain with TTL. Accept: no blocking call in async path.
 - [ ] **P0-08** Remove `NEXT_PUBLIC_API_KEY` from the client; proxy through a server route or use session auth. Accept: bundle contains no API key.
 - [ ] **P0-09** Apply rate limiting to public endpoints; authenticate `/metrics` or bind it internally. Accept: 429 works; metrics not public.
 - [ ] **P0-10** Add `.env` validation and startup checks (DB, Redis, model availability). Accept: misconfig fails fast with a clear message.
@@ -1546,7 +1546,7 @@ Verified on 2026-12-07 with `python3 scripts/verify_plan.py`.
 | Section numbering | Regex over `## N.` and `### N.M` headings | 0–22 contiguous, no duplicates |
 | Task IDs | Extract `**P*-**`, compare per phase | 114 tasks, no duplicates, no gaps |
 | Task distribution | Count per phase | P0 18 · P1 45 · P2 19 · P3 20 · P4 12 |
-| Checkboxes | One open/done box per task ID | 114/114 (8 done, 106 open) |
+| Checkboxes | One open/done box per task ID | 114/114 (9 done, 105 open) |
 | Acceptance clauses | Every task line contains `Accept:` | 114/114 |
 | Required topics | Keyword groups for 22 non-functional areas | All present |
 | Phase sections | Checklist section exists for P0–P4 | All present |
