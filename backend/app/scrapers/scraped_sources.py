@@ -88,9 +88,75 @@ class GenericReviewPageSource(ScrapedSource):
 
 
 class IMDBSource(ScrapedSource):
+    """IMDb reviews are licence-gated (P1-11): IMDb's terms bar scraping
+    and it offers no public review API, so collection happens only via
+    a configured research corpus or an explicit licensed mode. In the
+    default disabled mode this fails soft with a ``coverage_note`` that
+    the executor surfaces as a skipped source — never a silent gap and
+    never an exception.
+    """
+
     platform = "imdb"
     allowed_domains = ("imdb.com",)
     selectors = ('[data-testid="review-container"] .ipc-html-content-inner-div', ".text.show-more__control")
+
+    def __init__(self) -> None:
+        self.coverage_note: str | None = None
+
+    async def fetch_reviews(self, query: str) -> list[NormalizedReview]:
+        mode = settings.imdb_reviews_mode
+        if mode == "corpus":
+            return self._fetch_corpus(query)
+        if mode == "licensed":
+            # Only reachable when an operator has recorded a licence in
+            # IMDB_REVIEWS_MODE; uses the permitted-page fetch path.
+            return await super().fetch_reviews(query)
+        self.coverage_note = (
+            "IMDb reviews not collected: no licence or research corpus "
+            "configured (IMDB_REVIEWS_MODE=disabled)"
+        )
+        return []
+
+    def _fetch_corpus(self, query: str) -> list[NormalizedReview]:
+        import csv
+        import re as _re
+        from pathlib import Path
+
+        path = Path(settings.imdb_corpus_path or "")
+        if not settings.imdb_corpus_path or not path.exists():
+            self.coverage_note = f"IMDb corpus not found at {settings.imdb_corpus_path!r}"
+            return []
+        imdb_match = _re.search(r"tt\d{7,8}", query)
+        wanted_id = imdb_match.group(0) if imdb_match else None
+        rows: list[NormalizedReview] = []
+        with path.open(newline="", encoding="utf-8") as handle:
+            for record in csv.DictReader(handle):
+                if wanted_id:
+                    if (record.get("imdb_id") or "").strip() != wanted_id:
+                        continue
+                elif (record.get("title") or "").strip().lower() != query.strip().lower():
+                    continue
+                text = self.normalize_text(record.get("review_text") or "")
+                if len(text) < 20:
+                    continue
+                try:
+                    rating = float(record["rating"]) if record.get("rating") else None
+                except ValueError:
+                    rating = None
+                rows.append(
+                    NormalizedReview(
+                        platform=self.platform,
+                        text=text,
+                        rating=rating,
+                        rating_scale="10",
+                        author=record.get("author") or None,
+                        posted_at=self.parse_dt(record.get("date")),
+                        source_url=record.get("url") or None,
+                    )
+                )
+        if not rows:
+            self.coverage_note = f"No IMDb corpus rows matched {query!r}"
+        return rows
 
 
 class RottenTomatoesSource(ScrapedSource):

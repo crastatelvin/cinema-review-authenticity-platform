@@ -268,6 +268,11 @@ def execute_run(run_id: int) -> str:
                     _finish_stage(db, stage_row, "failed", {}, error)
                     source_failures.append({"platform": key, "error": error})
                     continue
+                coverage_note = getattr(instance, "coverage_note", None)
+                if coverage_note and not result:
+                    _finish_stage(db, stage_row, "skipped", {}, coverage_note)
+                    adapter_skipped.append({"key": key, "reason": coverage_note})
+                    continue
                 reviews = [review_to_row(rv) for rv in result]
                 rows.extend(reviews)
                 succeeded_keys.append(key)

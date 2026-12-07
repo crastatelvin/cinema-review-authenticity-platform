@@ -36,9 +36,14 @@ _INDIAN_WEB_SOURCES = ("times_of_india", "koimoi", "bollywood_hungama")
 
 # Partner-gated sources: planned, disabled until access is granted.
 _PARTNER_SOURCES = {"bookmyshow": "partner access pending (P1-30/P1-33)"}
-# Corpus-gated: IMDb public pages are ToS-restricted; the research
-# corpus path lands in P1-11. Planned so coverage shows the gap.
+# Corpus-gated: IMDb public pages are ToS-restricted (P1-11). Planned
+# so coverage shows the gap; enabled only when an operator configures
+# IMDB_REVIEWS_MODE=corpus|licensed.
 _CORPUS_SOURCES = {"imdb": "research corpus / licence path (P1-11)"}
+
+
+def _imdb_enabled() -> bool:
+    return getattr(settings, "imdb_reviews_mode", "disabled") in {"corpus", "licensed"}
 
 
 class UnknownTitleError(ValueError):
@@ -69,7 +74,13 @@ def _mode_and_reason(key: str, scraped_enabled: bool) -> PlannedSource:
     if key in _PARTNER_SOURCES:
         return PlannedSource(key, "partner", False, _PARTNER_SOURCES[key])
     if key in _CORPUS_SOURCES:
-        return PlannedSource(key, "corpus", False, _CORPUS_SOURCES[key])
+        enabled = _imdb_enabled()
+        reason = (
+            f"IMDb mode={settings.imdb_reviews_mode}"
+            if enabled
+            else _CORPUS_SOURCES[key]
+        )
+        return PlannedSource(key, "corpus", enabled, reason)
     if key in _API_SOURCES:
         return PlannedSource(key, "api", True, "official API")
     return PlannedSource(
