@@ -1,0 +1,25 @@
+{
+  "n_template": 200,
+  "n_organic": 200,
+  "original": {
+    "detection_rate": 1.0,
+    "false_positive_rate": 0.0
+  },
+  "attacks": {
+    "paraphrase": {
+      "detection_rate": 1.0
+    },
+    "translation_en_to_hinglish": {
+      "detection_rate": 1.0
+    },
+    "length_padding_organic": {
+      "false_positive_rate": 0.0
+    },
+    "length_truncation_template": {
+      "detection_rate": 1.0
+    },
+    "emoji_padding_organic": {
+      "false_positive_rate": 0.0
+    }
+  }
+}
