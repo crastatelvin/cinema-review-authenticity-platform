@@ -1340,7 +1340,7 @@ Rules: no task starts before its blockers are `[x]`; parallel-safe work is limit
 - [x] **P2-02** Training pipeline: data loaders, splits, seeds, config capture. Accept: reproducible training run.
 - [x] **P2-03** Deceptive classifier v1 (EN) + multilingual v1 (HI/mixed); ONNX export. Accept: AUC ≥ 0.85 on held-out; ECE ≤ 0.08.
 - [x] **P2-04** Calibration (temperature/isotonic) and model card. Accept: reliability curve published.
-- [ ] **P2-05** Sentiment/ABSA model replacing the lexicon; per-language evaluation. Accept: F1 ≥ 0.80 on the film review test set.
+- [x] **P2-05** Sentiment/ABSA model replacing the lexicon; per-language evaluation. Accept: F1 ≥ 0.80 on the film review test set.
 - [ ] **P2-06** Near-duplicate clustering at scale (MinHash LSH + pgvector). Accept: 10k reviews clustered < 60 s.
 - [ ] **P2-07** S6 rating distribution + cohort baselines. Accept: baseline computed per language × genre.
 - [ ] **P2-08** Learned aggregation weights (constrained logistic) vs priors; keep linear baseline. Accept: benchmark improvement documented.
@@ -1546,7 +1546,7 @@ Verified on 2026-12-07 with `python3 scripts/verify_plan.py`.
 | Section numbering | Regex over `## N.` and `### N.M` headings | 0–22 contiguous, no duplicates |
 | Task IDs | Extract `**P*-**`, compare per phase | 114 tasks, no duplicates, no gaps |
 | Task distribution | Count per phase | P0 18 · P1 45 · P2 19 · P3 20 · P4 12 |
-| Checkboxes | One open/done box per task ID | 114/114 (67 done, 47 open) |
+| Checkboxes | One open/done box per task ID | 114/114 (68 done, 46 open) |
 | Acceptance clauses | Every task line contains `Accept:` | 114/114 |
 | Required topics | Keyword groups for 22 non-functional areas | All present |
 | Phase sections | Checklist section exists for P0–P4 | All present |

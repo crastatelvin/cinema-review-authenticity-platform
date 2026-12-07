@@ -33,8 +33,14 @@ def _lexicon_score(tokens: set[str], positive: set[str], negative: set[str]) -> 
     return max(-1.0, min(1.0, score / 2))
 
 
-def sentiment_v1(text: str, language: str | None) -> tuple[float, str]:
-    """Return (sentiment in [-1, 1], lexicon_name)."""
+def sentiment_v1(text: str, language: str | None, predictor=None) -> tuple[float, str]:
+    """Return (sentiment in [-1, 1], source_name).
+
+    A trained predictor (P2-05) wins when supplied; lexicons are the
+    fallback so S5 never hard-fails without an artifact.
+    """
+    if predictor is not None:
+        return float(predictor(text)), getattr(predictor, "model_label", "model")
     lang = (language or "en").lower()
     if lang == "en":
         score, name = _english_sentiment(text), "en-lexicon"

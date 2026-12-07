@@ -94,6 +94,7 @@ def compute_signals(
     rows: list[dict],
     embedding_vectors: list[list[float]] | None = None,
     deception_predictor=None,
+    sentiment_predictor=None,
 ) -> list[tuple[list[SignalResult], list[FlagResult]]]:
     """Compute S1-S5 per review. Input rows are normalized dicts.
 
@@ -210,7 +211,7 @@ def compute_signals(
         # S5 — rating/text consistency (only when a rating exists)
         rating = row.get("rating")
         if rating is not None:
-            sentiment, lexicon = sentiment_v1(text, row.get("language"))
+            sentiment, lexicon = sentiment_v1(text, row.get("language"), predictor=sentiment_predictor)
             r_norm = 2 * (float(rating) / 10) - 1
             raw_mismatch = abs(r_norm - sentiment)  # [0, 2] per plan §9
             signals.append(

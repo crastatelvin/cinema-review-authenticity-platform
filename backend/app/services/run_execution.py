@@ -670,8 +670,23 @@ def execute_run(run_id: int) -> str:
             except Exception as exc:
                 logger.warning("deception_predictor_load_failed", run_id=run.id, error=str(exc))
                 deception_predictor = None
+            sentiment_predictor = None
+            sentiment_model_label = "lexicon-fallback"
+            try:
+                from app.engine.sentiment_predictor import sentiment_predictor_for_model
+
+                active_sentiment = get_active_model(db, "cineverity-sentiment", "sentiment")
+                sentiment_predictor = sentiment_predictor_for_model(active_sentiment)
+                if sentiment_predictor is not None and active_sentiment is not None:
+                    sentiment_model_label = f"{active_sentiment.name}@{active_sentiment.version}"
+            except Exception as exc:
+                logger.warning("sentiment_predictor_load_failed", run_id=run.id, error=str(exc))
+                sentiment_predictor = None
             signal_results = compute_signals(
-                rows, embedding_vectors=embedding_vectors, deception_predictor=deception_predictor
+                rows,
+                embedding_vectors=embedding_vectors,
+                deception_predictor=deception_predictor,
+                sentiment_predictor=sentiment_predictor,
             )
             _finish_stage(
                 db,
@@ -776,6 +791,7 @@ def execute_run(run_id: int) -> str:
                         if active_model is not None
                         else "interim-v1 (unregistered interim)"
                     ),
+                    "sentiment": sentiment_model_label,
                     "embeddings": EMBEDDING_MODEL,
                     "weights": WEIGHTS_VERSION,
                 },

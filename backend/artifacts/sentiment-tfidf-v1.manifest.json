@@ -1,0 +1,27 @@
+{
+  "artifact_sha256": "9f7904fdcacc25362df30878466a7f52ccebef644d02bcd89c61dc9b2fd304f1",
+  "metrics": {
+    "valid": {
+      "f1_macro": 0.9514,
+      "f1_per_language": {
+        "en": 0.9519,
+        "hinglish": 0.8917
+      },
+      "n": 205
+    },
+    "test": {
+      "f1_macro": 0.9645,
+      "f1_per_language": {
+        "en": 0.9474,
+        "hinglish": 0.9502
+      },
+      "n": 366
+    }
+  },
+  "splits": {
+    "train": 1429,
+    "valid": 205,
+    "test": 366
+  },
+  "seed": 42
+}
