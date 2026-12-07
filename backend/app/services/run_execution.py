@@ -32,11 +32,13 @@ from app.db.models import (
     ReviewSignal,
     Run,
     RunEvent,
+    RunScore,
     RunStage,
     Title,
     TitleRelease,
 )
 from app.db.session import SessionLocal
+from app.engine.aggregation import aggregate_run
 from app.engine.language_mix import language_mix_analysis
 from app.engine.scoring import platform_divergences
 from app.engine.signals import compute_signals, content_hash_for, identity_key_for
@@ -211,45 +213,49 @@ async def _fetch_enabled_sources(query: str, keys: list[str]):
     return sources, merged
 
 
-def _persist_reviews(db, run: Run, rows: list[dict]) -> dict:
+def _annotate_release_timing(db, run: Run, rows: list[dict]) -> None:
+    """Attach release-relative hours vs the earliest known release (P1-21).
+
+    P1-34 supplies the full per-market calendar; earliest overall is
+    the conservative basis until then. Only exact/day precision rows
+    are annotated (approximate buckets are not instants).
+    """
+    from datetime import datetime as _dt
+    from datetime import time as _time
+    from datetime import timezone as _tz
+
+    if not run.title_id:
+        return
+    release = (
+        db.query(TitleRelease)
+        .filter(TitleRelease.title_id == run.title_id)
+        .order_by(TitleRelease.release_date)
+        .first()
+    )
+    if release is None:
+        return
+    earliest_release = _dt.combine(release.release_date, _time.min, tzinfo=_tz.utc)
+    release_basis = f"release:{release.region}:{release.kind}:{release.release_date.isoformat()}"
+    for row in rows:
+        if row.get("release_relative_hours") is not None:
+            continue
+        posted_at = row.get("posted_at")
+        if posted_at is not None and row.get("timestamp_precision") in {"exact", "day"}:
+            aware = posted_at if posted_at.tzinfo else posted_at.replace(tzinfo=_tz.utc)
+            row["release_relative_hours"] = (aware - earliest_release).total_seconds() / 3600
+            row["release_basis"] = release_basis
+
+
+def _persist_reviews(db, run: Run, rows: list[dict], signal_results=None) -> dict:
     """Insert v2 reviews + signals + flags for this run (P1-14).
 
     A legacy ``movies`` mirror row is written because reviews.movie_id
     is still NOT NULL until the v1 tables retire; v2 linkage is via
     reviews.run_id -> runs.title_id.
     """
-    from datetime import datetime as _dt
-    from datetime import time as _time
-    from datetime import timezone as _tz
-
-    # Release-relative timing against the earliest known release (P1-34
-    # supplies the full per-market calendar; earliest overall is the
-    # conservative basis until then).
-    earliest_release = None
-    release_basis = None
-    if run.title_id:
-        release = (
-            db.query(TitleRelease)
-            .filter(TitleRelease.title_id == run.title_id)
-            .order_by(TitleRelease.release_date)
-            .first()
-        )
-        if release is not None:
-            earliest_release = _dt.combine(release.release_date, _time.min, tzinfo=_tz.utc)
-            release_basis = f"release:{release.region}:{release.kind}:{release.release_date.isoformat()}"
-
-    for row in rows:
-        posted_at = row.get("posted_at")
-        if (
-            earliest_release is not None
-            and posted_at is not None
-            and row.get("timestamp_precision") in {"exact", "day"}
-        ):
-            aware = posted_at if posted_at.tzinfo else posted_at.replace(tzinfo=_tz.utc)
-            row["release_relative_hours"] = (aware - earliest_release).total_seconds() / 3600
-            row["release_basis"] = release_basis
-
-    signal_results = compute_signals(rows)
+    _annotate_release_timing(db, run, rows)
+    if signal_results is None:
+        signal_results = compute_signals(rows)
     now = _now()
     movie = Movie(title=run.input_value)
     db.add(movie)
@@ -415,6 +421,7 @@ def execute_run(run_id: int) -> str:
             # --- normalize (P1-07: script/language, rating scale, author hash) ---
             current_stage = _start_stage(db, run.id, "normalize")
             rows = [normalize_row(r) for r in rows]
+            _annotate_release_timing(db, run, rows)
             _finish_stage(db, current_stage, "completed", {"reviews": len(rows)})
 
             # --- dedupe (exact-match for now; clustering is P2-06) ---
@@ -433,13 +440,36 @@ def execute_run(run_id: int) -> str:
                     f"Source failures: {source_failures}"
                 )
             analysis = analyze_reviews(rows)
-            _finish_stage(db, current_stage, "completed", {"authenticity_score": analysis.get("authenticity_score")})
+            signal_results = compute_signals(rows)
+            _finish_stage(
+                db,
+                current_stage,
+                "completed",
+                {
+                    "authenticity_score": analysis.get("authenticity_score"),
+                    "signals": sum(len(s) for s, _f in signal_results),
+                },
+            )
 
             current_stage = _start_stage(db, run.id, "calibrate")
             _finish_stage(db, current_stage, "skipped", {}, "legacy scoring is uncalibrated until P1-15/P2-04")
 
             current_stage = _start_stage(db, run.id, "aggregate")
-            _finish_stage(db, current_stage, "completed", {"platforms": len(analysis.get("platforms", []))})
+            agg_reviews = [
+                {**row, "signals": {s.signal: s.value for s in signals}}
+                for row, (signals, _flags) in zip(rows, signal_results)
+            ]
+            aggregation = aggregate_run(
+                agg_reviews,
+                expected_language=title.original_language if title else None,
+                seed=run.seed or 42,
+            )
+            _finish_stage(
+                db,
+                current_stage,
+                "completed",
+                {"risk_overall": aggregation["risk_overall"], "status": aggregation["status"]},
+            )
 
             current_stage = _start_stage(db, run.id, "explain")
             _finish_stage(db, current_stage, "completed", {"has_summary": bool(analysis.get("summary"))})
@@ -449,14 +479,30 @@ def execute_run(run_id: int) -> str:
             coverage = compute_coverage(
                 plan.keys(), succeeded_keys, source_failures, skipped + adapter_skipped, len(rows)
             )
-            persisted = _persist_reviews(db, run, rows)
+            persisted = _persist_reviews(db, run, rows, signal_results)
             temporal = temporal_analysis(rows, analysis_timezone=run.timezone or "Asia/Kolkata")
-            # S8 on legacy authenticity scores (risk = 100 - score) until
-            # P1-21 aggregation replaces the legacy headline.
+            # S8 from v2 platform risks when available (P1-21), else legacy.
+            v2_risks = {
+                p: d["risk"]
+                for p, d in aggregation["platforms"].items()
+                if d.get("risk") is not None
+            }
             legacy_risks = {
                 p["platform"]: 100.0 - float(p["score"]) for p in analysis.get("platforms", [])
             }
-            divergence = platform_divergences(legacy_risks)
+            divergence = platform_divergences(v2_risks or legacy_risks)
+            if aggregation["risk_overall"] is not None:
+                db.query(RunScore).filter(RunScore.run_id == run.id).update({"is_current": False})
+                db.add(
+                    RunScore(
+                        run_id=run.id,
+                        weights_version=aggregation["weights_version"],
+                        risk_overall=aggregation["risk_overall"],
+                        ci_low=aggregation["ci_low"],
+                        ci_high=aggregation["ci_high"],
+                        is_current=True,
+                    )
+                )
             language_mix = language_mix_analysis(
                 rows, title.original_language if title else None
             )
@@ -468,6 +514,7 @@ def execute_run(run_id: int) -> str:
                 "temporal": temporal,
                 "divergence": divergence,
                 "language_mix": language_mix,
+                "aggregation": aggregation,
                 "persisted": persisted,
                 **({"provider_ratings": provider_ratings} if provider_ratings else {}),
             }
