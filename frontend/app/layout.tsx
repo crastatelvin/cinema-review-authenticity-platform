@@ -75,7 +75,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             />
             <p className="muted footer-note">
               An explainable risk signal, not a verdict. Every score should be read with its
-              coverage and confidence.
+              coverage and confidence.{" "}
+              <a href="/methodology">Methodology</a> · <a href="/benchmark">Benchmark</a>
             </p>
           </div>
         </footer>
