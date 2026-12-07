@@ -15,7 +15,7 @@ from sqlalchemy import String, and_, cast, case, exists, func, or_, select
 
 from app.core.config import settings
 from app.core.problems import problem
-from app.db.models import ApiIdempotency, Review, ReviewFlag, ReviewSignal, Run, RunEvent, Title
+from app.db.models import ApiIdempotency, Review, ReviewFlag, ReviewSignal, Run, RunEvent, RunStage, Title
 from app.db.session import SessionLocal
 from app.engine.aggregation import band_for
 from app.engine.explanations import explain_review
@@ -190,6 +190,12 @@ def get_run(run_id: int):
         run = db.get(Run, run_id)
         if run is None:
             return problem(404, "RUN_NOT_FOUND", f"No run with id {run_id}.", instance=f"/api/v1/runs/{run_id}")
+        stage_rows = (
+            db.query(RunStage)
+            .filter(RunStage.run_id == run_id)
+            .order_by(RunStage.id)
+            .all()
+        )
         return {
             "run_id": run.id,
             "status": run.status,
@@ -201,6 +207,18 @@ def get_run(run_id: int):
             "finished_at": run.finished_at.isoformat() if run.finished_at else None,
             "stats": run.stats,
             "coverage": (run.stats or {}).get("coverage"),
+            "stages": [
+                {
+                    "stage": s.stage,
+                    "source_key": s.source_key,
+                    "status": s.status,
+                    "started_at": s.started_at.isoformat() if s.started_at else None,
+                    "finished_at": s.finished_at.isoformat() if s.finished_at else None,
+                    "counts": s.counts,
+                    "error": s.error,
+                }
+                for s in stage_rows
+            ],
         }
 
 

@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { createAnalysis } from "../lib/api";
+import { createRun, resolveTitle, type TitleCandidate } from "../lib/api";
 
 const EXAMPLES = ["Jawan", "Animal", "Kalki 2898 AD", "12th Fail"];
 
@@ -13,6 +13,12 @@ export default function HomePage() {
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [candidates, setCandidates] = useState<TitleCandidate[] | null>(null);
+
+  async function launchRun(selectedTmdbId?: number | null) {
+    const created = await createRun(query.trim(), selectedTmdbId ?? null);
+    router.push(`/analyze/${created.run_id}`);
+  }
 
   async function startAnalysis(event?: FormEvent) {
     event?.preventDefault();
@@ -23,8 +29,39 @@ export default function HomePage() {
     try {
       setLoading(true);
       setError("");
-      const result = await createAnalysis(query.trim());
-      router.push(`/analyze/${result.job_id}`);
+      setCandidates(null);
+      // P1-25 flow: resolve first; ambiguous names get a confirm step.
+      const resolution = await resolveTitle(query.trim());
+      if (resolution.input_type === "name") {
+        const matches = resolution.candidates ?? [];
+        if (matches.length === 0) {
+          setError(
+            resolution.tmdb_available
+              ? "Could not resolve that title. Check the spelling or paste a review-page URL."
+              : "Title lookup is unavailable (no TMDB key configured on the server).",
+          );
+          return;
+        }
+        if (matches.length > 1) {
+          setCandidates(matches);
+          return;
+        }
+        await launchRun(matches[0].tmdb_id);
+        return;
+      }
+      await launchRun();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to submit analysis");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function pickCandidate(candidate: TitleCandidate) {
+    try {
+      setLoading(true);
+      setError("");
+      await launchRun(candidate.tmdb_id);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to submit analysis");
     } finally {
@@ -66,6 +103,36 @@ export default function HomePage() {
             {loading ? "Starting…" : "Analyze"}
           </button>
         </form>
+
+        {candidates ? (
+          <section className="panel" style={{ padding: 18, marginTop: 16, textAlign: "left" }}>
+            <h3 style={{ marginTop: 0 }}>Which film did you mean?</h3>
+            <div style={{ display: "grid", gap: 10 }}>
+              {candidates.map((candidate) => (
+                <button
+                  key={candidate.tmdb_id ?? candidate.name}
+                  type="button"
+                  className="btn"
+                  style={{ display: "flex", gap: 12, alignItems: "center", textAlign: "left" }}
+                  onClick={() => void pickCandidate(candidate)}
+                  disabled={loading}
+                >
+                  {candidate.poster_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={candidate.poster_url} alt="" width={40} height={60} />
+                  ) : null}
+                  <span>
+                    <strong>{candidate.name}</strong>{" "}
+                    <span className="muted">
+                      ({candidate.year ?? "?"}) · {candidate.original_language ?? "?"} · match{" "}
+                      {Math.round(candidate.confidence * 100)}%
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+        ) : null}
 
         <div className="example-row" aria-label="Example searches">
           <span className="muted">Try:</span>

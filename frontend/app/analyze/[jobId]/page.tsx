@@ -2,15 +2,18 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
-import { getAnalysis } from "../../../lib/api";
+import { getAnalysis, getRun } from "../../../lib/api";
 import { useRunEvents } from "../../../lib/useRunEvents";
 import AnalysisDashboard from "../../../components/AnalysisDashboard";
+import ReviewExplorer from "../../../components/ReviewExplorer";
+import RunDashboard, { type V2Run } from "../../../components/RunDashboard";
 
 export default function AnalyzePage() {
   const { jobId: jobIdParam } = useParams<{ jobId: string }>();
   const jobId = String(jobIdParam ?? "");
   const [status, setStatus] = useState("loading");
   const [result, setResult] = useState<any | null>(null);
+  const [v2Run, setV2Run] = useState<V2Run | null>(null);
   const [error, setError] = useState("");
   const tickRef = useRef<(() => Promise<void>) | null>(null);
 
@@ -28,16 +31,25 @@ export default function AnalyzePage() {
     let stopped = false;
     const tick = async () => {
       try {
-        const response = await getAnalysis(jobId);
+        // v2 runs first (P1-25); legacy jobs fall through to getAnalysis.
+        const run = await getRun(jobId).catch(() => null);
         if (stopped) return;
-        setStatus(response.status);
-        if (response.status === "completed") {
-          setResult(response.result);
-          return;
-        }
-        if (response.status === "failed") {
-          setError(response.error_message ?? "Analysis failed");
-          return;
+        if (run) {
+          setV2Run(run);
+          setStatus(run.status);
+          if (run.status === "completed" || run.status === "failed") return;
+        } else {
+          const response = await getAnalysis(jobId);
+          if (stopped) return;
+          setStatus(response.status);
+          if (response.status === "completed") {
+            setResult(response.result);
+            return;
+          }
+          if (response.status === "failed") {
+            setError(response.error_message ?? "Analysis failed");
+            return;
+          }
         }
       } catch (err) {
         if (!stopped) setError(err instanceof Error ? err.message : "Failed to fetch status");
@@ -50,6 +62,17 @@ export default function AnalyzePage() {
       stopped = true;
     };
   }, [jobId]);
+
+  if (v2Run) {
+    return (
+      <>
+        <RunDashboard run={v2Run} />
+        <div className="container">
+          {v2Run.status === "completed" ? <ReviewExplorer runId={v2Run.run_id} /> : null}
+        </div>
+      </>
+    );
+  }
 
   if (result) return <AnalysisDashboard data={result} />;
 
