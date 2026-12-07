@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+
 import asyncpraw
 import httpx
 
@@ -22,33 +24,48 @@ class TMDBSource(BaseReviewSource):
             return None
         return results[0]["id"]
 
+    # /reviews returns 20 per page; 6 pages = up to 120 reviews (P1-08).
+    max_pages: int = 6
+
     async def fetch_reviews(self, query: str) -> list[NormalizedReview]:
         if not settings.tmdb_api_key:
             return []
-        movie_id = await self._search_movie_id(query)
+        # Numeric queries are taken as TMDB movie ids (v2 runs with a
+        # resolved title know the id — plan P1-08).
+        movie_id = int(query) if query.isdigit() else await self._search_movie_id(query)
         if movie_id is None:
             return []
         url = f"https://api.themoviedb.org/3/movie/{movie_id}/reviews"
-        params = {"api_key": settings.tmdb_api_key}
+        rows: list[NormalizedReview] = []
+        total_pages: int | None = None
         async with httpx.AsyncClient(timeout=20.0) as client:
-            response = await client.get(url, params=params)
-            response.raise_for_status()
-            data = response.json()
-        rows = []
-        for item in data.get("results", []):
-            content = self.normalize_text(item.get("content", ""))
-            if not content:
-                continue
-            rows.append(
-                NormalizedReview(
-                    platform=self.platform,
-                    text=content,
-                    author=item.get("author"),
-                    language=item.get("iso_639_1") or "en",
-                    source_url=item.get("url"),
-                    posted_at=self.parse_dt(item.get("created_at")),
-                )
-            )
+            for page in range(1, self.max_pages + 1):
+                if total_pages is not None and page > total_pages:
+                    break
+                params = {"api_key": settings.tmdb_api_key, "page": page}
+                response = await client.get(url, params=params)
+                response.raise_for_status()
+                data = response.json()
+                if total_pages is None:
+                    total_pages = int(data.get("total_pages") or 1)
+                items = data.get("results", [])
+                if not items:
+                    break
+                for item in items:
+                    content = self.normalize_text(item.get("content", ""))
+                    if not content:
+                        continue
+                    rows.append(
+                        NormalizedReview(
+                            platform=self.platform,
+                            text=content,
+                            author=item.get("author"),
+                            language=item.get("iso_639_1") or "en",
+                            source_url=item.get("url"),
+                            posted_at=self.parse_dt(item.get("created_at")),
+                        )
+                    )
+                await asyncio.sleep(self.crawl_delay_seconds)
         return rows
 
 
