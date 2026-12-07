@@ -73,22 +73,6 @@ def test_licensed_mode_delegates_to_permitted_fetch(monkeypatch):
 # --- executor integration: coverage note surfaces as skipped source --------
 
 
-@pytest.fixture(scope="module")
-def factory():
-    from alembic import command
-    from alembic.config import Config
-
-    admin_url = TEST_DB_URL.rsplit("/", 1)[0] + "/postgres"
-    db_name = TEST_DB_URL.rsplit("/", 1)[1]
-    with psycopg.connect(admin_url.replace("postgresql+psycopg", "postgresql"), autocommit=True) as conn:
-        conn.execute(f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)')
-        conn.execute(f'CREATE DATABASE "{db_name}"')
-    cfg = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
-    cfg.set_main_option("sqlalchemy.url", TEST_DB_URL)
-    command.upgrade(cfg, "head")
-    engine = create_engine(TEST_DB_URL)
-    yield sessionmaker(bind=engine)
-    engine.dispose()
 
 
 class _Good:

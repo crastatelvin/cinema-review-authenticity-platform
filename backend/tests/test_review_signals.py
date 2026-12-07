@@ -18,26 +18,6 @@ DUP_TEXT = "An enjoyable one-time watch with solid production values overall."
 TEMPLATE_TEXT = "boring waste awful blockbuster of the year must watch gymnastics show"
 
 
-@pytest.fixture(scope="module")
-def factory():
-    from alembic import command
-    from alembic.config import Config
-
-    test_db_url = os.environ.get(
-        "TEST_DATABASE_URL",
-        "postgresql+psycopg://postgres:postgres@localhost:5432/cineverity_test",
-    )
-    admin_url = test_db_url.rsplit("/", 1)[0] + "/postgres"
-    db_name = test_db_url.rsplit("/", 1)[1]
-    with psycopg.connect(admin_url.replace("postgresql+psycopg", "postgresql"), autocommit=True) as conn:
-        conn.execute(f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)')
-        conn.execute(f'CREATE DATABASE "{db_name}"')
-    cfg = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
-    cfg.set_main_option("sqlalchemy.url", test_db_url)
-    command.upgrade(cfg, "head")
-    engine = create_engine(test_db_url)
-    yield sessionmaker(bind=engine)
-    engine.dispose()
 
 
 def _row(text, rating=None, platform="tmdb"):
