@@ -1,5 +1,6 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
+from app.core.limiter import limiter
 from app.db.models import AnalysisJob
 from app.db.session import SessionLocal
 from app.schemas import AnalyzeRequest, AnalyzeResponse
@@ -10,7 +11,8 @@ router = APIRouter(prefix="/api", tags=["analyze"])
 
 
 @router.post("/analyze", response_model=AnalyzeResponse)
-def enqueue_analysis(payload: AnalyzeRequest):
+@limiter.limit("20/minute")
+def enqueue_analysis(request: Request, payload: AnalyzeRequest):
     job_id = create_job(payload.query)
     run_analysis_job.delay(job_id)
     return AnalyzeResponse(job_id=job_id, status="queued")

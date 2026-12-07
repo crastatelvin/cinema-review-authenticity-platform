@@ -1,7 +1,8 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 
 from app.agents.chat_agent import chat_reply
+from app.core.limiter import limiter
 from app.db.models import AnalysisJob
 from app.db.session import SessionLocal
 from app.schemas import ChatRequest
@@ -10,7 +11,8 @@ router = APIRouter(prefix="/api", tags=["chat"])
 
 
 @router.post("/chat")
-def chat(payload: ChatRequest):
+@limiter.limit("60/minute")
+def chat(request: Request, payload: ChatRequest):
     analysis = None
     if payload.job_id:
         with SessionLocal() as db:

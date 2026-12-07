@@ -1,14 +1,17 @@
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from prometheus_fastapi_instrumentator import Instrumentator
 import sentry_sdk
-from slowapi import Limiter
-from slowapi.util import get_remote_address
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.middleware import SlowAPIMiddleware
 
 from app.api.routes.analyze import router as analyze_router
 from app.api.routes.chat import router as chat_router
 from app.api.routes.health import router as health_router
 from app.core.config import settings
+from app.core.limiter import limiter
 from app.core.logging import configure_logging
 from app.security import require_api_key
 
@@ -16,8 +19,9 @@ configure_logging()
 sentry_sdk.init(dsn=None, traces_sample_rate=0.0)
 
 app = FastAPI(title=settings.app_name)
-limiter = Limiter(key_func=get_remote_address)
 app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.add_middleware(SlowAPIMiddleware)
 
 origins = [x.strip() for x in settings.allow_cors_origins.split(",") if x.strip()]
 app.add_middleware(
@@ -32,4 +36,11 @@ app.include_router(health_router)
 app.include_router(analyze_router, dependencies=[Depends(require_api_key)])
 app.include_router(chat_router, dependencies=[Depends(require_api_key)])
 
-Instrumentator().instrument(app).expose(app)
+Instrumentator().instrument(app)
+
+
+# P0-09: metrics are authenticated, not public. (Instrumentator's
+# default expose() mounts /metrics with no auth.)
+@app.get("/metrics", dependencies=[Depends(require_api_key)], include_in_schema=False)
+def metrics() -> Response:
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
