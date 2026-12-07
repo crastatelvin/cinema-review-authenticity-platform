@@ -10,6 +10,15 @@ class AnalyzeResponse(BaseModel):
     status: str
 
 
+class ResolveRequest(BaseModel):
+    input: str
+
+
+class CreateRunRequest(BaseModel):
+    query: str
+    selected_tmdb_id: int | None = None
+
+
 class ChatRequest(BaseModel):
     message: str
     job_id: int | None = None

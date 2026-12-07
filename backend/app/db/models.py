@@ -315,3 +315,18 @@ class RunScore(Base):
     ci_high: Mapped[float | None] = mapped_column(Float, nullable=True)
     computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
     is_current: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class ApiIdempotency(Base):
+    """Replay-safe writes (plan §6.5): (org_id=0 until orgs land in P3)."""
+
+    __tablename__ = "api_idempotency"
+    __table_args__ = (UniqueConstraint("org_id", "key", name="uq_api_idempotency_org_key"),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    org_id: Mapped[int] = mapped_column(Integer, default=0, index=True)
+    key: Mapped[str] = mapped_column(String(255))
+    request_hash: Mapped[str] = mapped_column(String(64))
+    response: Mapped[dict] = mapped_column(JSON)
+    status: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

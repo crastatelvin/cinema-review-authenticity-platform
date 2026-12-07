@@ -11,6 +11,8 @@ from slowapi.middleware import SlowAPIMiddleware
 from app.api.routes.analyze import router as analyze_router
 from app.api.routes.chat import router as chat_router
 from app.api.routes.health import router as health_router
+from app.api.routes.runs import router as runs_router
+from app.api.routes.titles import router as titles_router
 from app.core.config import settings
 from app.core.limiter import limiter
 from app.core.logging import configure_logging
@@ -40,6 +42,8 @@ app.add_middleware(
 app.include_router(health_router)
 app.include_router(analyze_router, dependencies=[Depends(require_api_key)])
 app.include_router(chat_router, dependencies=[Depends(require_api_key)])
+app.include_router(titles_router, dependencies=[Depends(require_api_key)])
+app.include_router(runs_router, dependencies=[Depends(require_api_key)])
 
 Instrumentator().instrument(app)
 
