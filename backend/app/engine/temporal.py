@@ -54,6 +54,8 @@ def _hour_entropy(timestamps: list[datetime], tz_name: str) -> float | None:
 def temporal_analysis(
     rows: list[dict],
     analysis_timezone: str = "Asia/Kolkata",
+    expected_per_hour: float | None = None,
+    baseline_source: str | None = None,
 ) -> dict:
     """Compute S4 platform metrics from normalized review rows."""
     timed = [r for r in rows if r.get("posted_at") is not None]
@@ -87,11 +89,17 @@ def temporal_analysis(
         mean_per_hour = sum(per_hour) / len(per_hour) if per_hour else 0.0
         peak = max(per_hour) if per_hour else 0
         peak_hour = hours[0] + per_hour.index(peak) if per_hour else hours[0]
-        z = (peak - mean_per_hour) / math.sqrt(mean_per_hour) if mean_per_hour > 0 else 0.0
+        # With a cohort baseline (P1-36) the expected rate replaces the
+        # within-run mean — otherwise a uniformly-boosted run would
+        # normalize its own manipulation away.
+        expected = expected_per_hour if expected_per_hour else mean_per_hour
+        z = (peak - expected) / math.sqrt(expected) if expected > 0 else 0.0
         burst = {
             "z": round(z, 3),
             "peak_count": peak,
             "mean_per_hour": round(mean_per_hour, 3),
+            "expected_per_hour": round(expected, 3),
+            "baseline_source": baseline_source if expected_per_hour else "within-run mean",
             "peak_hour_start": datetime.fromtimestamp(peak_hour * 3600, tz=timezone.utc).isoformat(),
         }
         gaps = [

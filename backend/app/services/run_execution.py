@@ -44,6 +44,7 @@ from app.db.models import (
 from app.db.session import SessionLocal
 from app.db.vector_store import EMBEDDING_MODEL, encode_texts
 from app.engine.aggregation import aggregate_run
+from app.engine.baselines import expected_language_distribution, get_baseline
 from app.engine.explanations import run_waterfall
 from app.engine.language_mix import language_mix_analysis
 from app.engine.scoring import platform_divergences
@@ -537,10 +538,19 @@ def execute_run(run_id: int) -> str:
                 {**row, "signals": {s.signal: s.value for s in signals}}
                 for row, (signals, _flags) in zip(rows, signal_results)
             ]
+            expected_language = title.original_language if title else None
+            baseline_row = get_baseline(db, "language", expected_language, "reviews_per_hour_mean")
+            expected_per_hour = baseline_row.value if baseline_row else None
+            baseline_source = (
+                f"{baseline_row.dimension}:{baseline_row.cohort_key}@{baseline_row.version}"
+                if baseline_row
+                else None
+            )
             aggregation = aggregate_run(
                 agg_reviews,
-                expected_language=title.original_language if title else None,
+                expected_language=expected_language,
                 seed=run.seed or 42,
+                expected_per_hour=expected_per_hour,
             )
             waterfall = run_waterfall(signal_results)
             _finish_stage(
@@ -559,7 +569,12 @@ def execute_run(run_id: int) -> str:
                 plan.keys(), succeeded_keys, source_failures, skipped + adapter_skipped, len(rows)
             )
             persisted = _persist_reviews(db, run, rows, signal_results, embedding_vectors)
-            temporal = temporal_analysis(rows, analysis_timezone=run.timezone or "Asia/Kolkata")
+            temporal = temporal_analysis(
+                rows,
+                analysis_timezone=run.timezone or "Asia/Kolkata",
+                expected_per_hour=expected_per_hour,
+                baseline_source=baseline_source,
+            )
             # S8 from v2 platform risks when available (P1-21), else legacy.
             v2_risks = {
                 p: d["risk"]
@@ -583,7 +598,11 @@ def execute_run(run_id: int) -> str:
                     )
                 )
             language_mix = language_mix_analysis(
-                rows, title.original_language if title else None
+                rows,
+                title.original_language if title else None,
+                expected_distribution=expected_language_distribution(
+                    db, title.original_language if title else None
+                ),
             )
             run.stats = {
                 "reviews": len(rows),

@@ -66,7 +66,11 @@ def _js_divergence(p: dict[str, float], q: dict[str, float]) -> float:
     return max(0.0, min(1.0, total))
 
 
-def language_mix_analysis(rows: list[dict], expected_language: str | None) -> dict:
+def language_mix_analysis(
+    rows: list[dict],
+    expected_language: str | None,
+    expected_distribution: dict[str, float] | None = None,
+) -> dict:
     counts = Counter((r.get("language") or "unknown") for r in rows)
     n = sum(counts.values())
     observed = {lang: round(c / n, 4) for lang, c in counts.items()} if n else {}
@@ -84,7 +88,8 @@ def language_mix_analysis(rows: list[dict], expected_language: str | None) -> di
 
     family = _FAMILY.get(expected_language, {expected_language})
     family_share = sum(c for lang, c in counts.items() if lang in family) / n
-    expected = _expected_distribution(expected_language, set(counts))
+    # Stored cohort prior (P1-36) wins over the built-in v1 prior.
+    expected = expected_distribution or _expected_distribution(expected_language, set(counts))
     js = _js_divergence(observed, expected)
     return {
         **base,

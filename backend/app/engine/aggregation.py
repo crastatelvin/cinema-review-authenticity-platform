@@ -61,8 +61,8 @@ def band_for(risk: float) -> str:
     return "high"
 
 
-def _s4_value(rows: list[dict]) -> tuple[float | None, dict]:
-    temporal = temporal_analysis(rows)
+def _s4_value(rows: list[dict], expected_per_hour: float | None = None) -> tuple[float | None, dict]:
+    temporal = temporal_analysis(rows, expected_per_hour=expected_per_hour)
     if not temporal["available"] and temporal["pre_release_share"] is None:
         return None, {}
     parts: list[float] = []
@@ -95,11 +95,12 @@ def _platform_signal_values(
     platform_rows: dict[str, list[dict]],
     prelim_risks: dict[str, float],
     expected_language: str | None,
+    expected_per_hour: float | None = None,
 ) -> dict[str, dict[str, float | None]]:
     divergences = platform_divergences(prelim_risks)
     values: dict[str, dict[str, float | None]] = {}
     for platform, rows in platform_rows.items():
-        s4, _s4_evidence = _s4_value(rows)
+        s4, _s4_evidence = _s4_value(rows, expected_per_hour=expected_per_hour)
         mix = language_mix_analysis(rows, expected_language)
         values[platform] = {
             "S4": s4,
@@ -138,6 +139,7 @@ def aggregate_run(
     expected_language: str | None = None,
     seed: int = 42,
     bootstrap_iterations: int = 1000,
+    expected_per_hour: float | None = None,
 ) -> dict:
     """Aggregate normalized reviews (with attached ``signals`` dicts).
 
@@ -168,7 +170,9 @@ def aggregate_run(
         if mean is not None:
             prelim_risks[platform] = mean
 
-    signal_values = _platform_signal_values(by_platform, prelim_risks, expected_language)
+    signal_values = _platform_signal_values(
+        by_platform, prelim_risks, expected_language, expected_per_hour=expected_per_hour
+    )
 
     platforms: dict[str, dict] = {}
     for platform, indices in platform_row_indices.items():
