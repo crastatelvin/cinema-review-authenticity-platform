@@ -11,6 +11,7 @@ from app.api.routes.analyze import router as analyze_router
 from app.api.routes.annotations import router as annotations_router
 from app.api.routes.chat import router as chat_router
 from app.api.routes.health import router as health_router
+from app.api.routes.models import router as models_router
 from app.api.routes.runs import router as runs_router
 from app.api.routes.titles import router as titles_router
 from app.core.config import settings
@@ -62,6 +63,7 @@ app.include_router(chat_router, dependencies=[Depends(require_api_key)])
 app.include_router(titles_router, dependencies=[Depends(require_api_key)])
 app.include_router(runs_router, dependencies=[Depends(require_api_key)])
 app.include_router(annotations_router, dependencies=[Depends(require_api_key)])
+app.include_router(models_router, dependencies=[Depends(require_api_key)])
 
 Instrumentator().instrument(app)
 

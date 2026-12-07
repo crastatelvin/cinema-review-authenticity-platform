@@ -343,6 +343,24 @@ class Annotation(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 
+class ModelVersion(Base):
+    """Registry row for one trained model version (P2-12)."""
+
+    __tablename__ = "model_versions"
+    __table_args__ = (UniqueConstraint("name", "task", "version", name="uq_model_versions"),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    name: Mapped[str] = mapped_column(String(128), index=True)
+    task: Mapped[str] = mapped_column(String(64), index=True)  # deception | sentiment | embeddings
+    version: Mapped[str] = mapped_column(String(64))
+    artifact_uri: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    metrics: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    card_md: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(32), default="candidate")  # candidate|approved|superseded
+    approved_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
 class ApiIdempotency(Base):
     """Replay-safe writes (plan §6.5): (org_id=0 until orgs land in P3)."""
 

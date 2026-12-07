@@ -45,6 +45,8 @@ from app.db.session import SessionLocal
 from app.db.vector_store import EMBEDDING_MODEL, encode_texts
 from app.engine.aggregation import aggregate_run
 from app.engine.baselines import expected_language_distribution, get_baseline
+from app.engine.scoring import WEIGHTS_VERSION
+from app.services.model_registry import get_active_model
 from app.engine.explanations import run_waterfall
 from app.engine.language_mix import language_mix_analysis
 from app.engine.quality import validate_row
@@ -519,6 +521,12 @@ def execute_run(run_id: int) -> str:
         run.started_at = _now()
         db.commit()
 
+        # Pin the active approved deception model to this run (P2-12).
+        active_model = get_active_model(db, "cineverity-deception", "deception")
+        if active_model is not None:
+            run.model_version_id = active_model.id
+            db.commit()
+
         emitter = _Emitter(db, run.id)
         current_stage: RunStage | None = None
         try:
@@ -752,6 +760,15 @@ def execute_run(run_id: int) -> str:
                 "aggregation": aggregation,
                 "waterfall": waterfall,
                 "quality": quality,
+                "model_versions": {
+                    "deception": (
+                        f"{active_model.name}@{active_model.version}"
+                        if active_model is not None
+                        else "interim-v1 (unregistered interim)"
+                    ),
+                    "embeddings": EMBEDDING_MODEL,
+                    "weights": WEIGHTS_VERSION,
+                },
                 "persisted": persisted,
                 **({"provider_ratings": provider_ratings} if provider_ratings else {}),
             }
