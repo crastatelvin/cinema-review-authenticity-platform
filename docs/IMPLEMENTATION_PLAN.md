@@ -1311,7 +1311,7 @@ Rules: no task starts before its blockers are `[x]`; parallel-safe work is limit
 - [x] **P1-21** Aggregation v2: per-review → per-platform → overall, CI via bootstrap, bands, `insufficient_coverage`. Accept: same input produces stable scores with seed.
 - [x] **P1-22** API: `GET /runs/{id}/reviews` (cursor pagination, filters), `GET /runs/{id}/reviews/{rid}`. Accept: 10k-row run paginates in < 300 ms.
 - [x] **P1-23** Explanations: reason codes, evidence spans, top-3 per review; run-level waterfall. Accept: every risk > 50 has ≥ 1 evidence item.
-- [ ] **P1-24** SSE endpoint + client hook. Accept: UI updates within 1 s of an event.
+- [x] **P1-24** SSE endpoint + client hook. Accept: UI updates within 1 s of an event.
 - [ ] **P1-25** New run page: resolve/confirm, live timeline, score + CI + coverage, platform cards, review explorer, evidence drawer. Accept: a real Indian title completes end-to-end.
 - [ ] **P1-26** Export CSV of reviews with signals. Accept: file opens and matches the API.
 - [ ] **P1-27** E2E test: title → run → stream → explore → evidence. Accept: passes in CI against Compose.
@@ -1546,7 +1546,7 @@ Verified on 2026-12-07 with `python3 scripts/verify_plan.py`.
 | Section numbering | Regex over `## N.` and `### N.M` headings | 0–22 contiguous, no duplicates |
 | Task IDs | Extract `**P*-**`, compare per phase | 114 tasks, no duplicates, no gaps |
 | Task distribution | Count per phase | P0 18 · P1 45 · P2 19 · P3 20 · P4 12 |
-| Checkboxes | One open/done box per task ID | 114/114 (41 done, 73 open) |
+| Checkboxes | One open/done box per task ID | 114/114 (42 done, 72 open) |
 | Acceptance clauses | Every task line contains `Accept:` | 114/114 |
 | Required topics | Keyword groups for 22 non-functional areas | All present |
 | Phase sections | Checklist section exists for P0–P4 | All present |

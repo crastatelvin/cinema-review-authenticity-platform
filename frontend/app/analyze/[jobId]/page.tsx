@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { getAnalysis } from "../../../lib/api";
+import { useRunEvents } from "../../../lib/useRunEvents";
 import AnalysisDashboard from "../../../components/AnalysisDashboard";
 
 export default function AnalyzePage() {
@@ -11,6 +12,17 @@ export default function AnalyzePage() {
   const [status, setStatus] = useState("loading");
   const [result, setResult] = useState<any | null>(null);
   const [error, setError] = useState("");
+  const tickRef = useRef<(() => Promise<void>) | null>(null);
+
+  // P1-24: SSE pushes terminal events immediately (target <1s);
+  // the poll below remains as a fallback if the stream drops.
+  const { connected } = useRunEvents(jobId, {
+    onEvent: (message) => {
+      if (message.event === "run.completed" || message.event === "run.failed") {
+        void tickRef.current?.();
+      }
+    },
+  });
 
   useEffect(() => {
     let stopped = false;
@@ -32,6 +44,7 @@ export default function AnalyzePage() {
       }
       if (!stopped) setTimeout(tick, 2500);
     };
+    tickRef.current = tick;
     tick();
     return () => {
       stopped = true;
@@ -44,7 +57,7 @@ export default function AnalyzePage() {
     <main className="container" style={{ padding: "36px 0 64px" }}>
       <section className="panel" style={{ padding: 24 }}>
         <h2 style={{ marginTop: 0 }}>Analysis Job #{jobId}</h2>
-        <p className="muted">Status: {status}</p>
+        <p className="muted">Status: {status}{connected ? " · live" : ""}</p>
         {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
         {!error && status !== "completed" ? (
           <p className="muted">Running dynamic checks. This page auto-refreshes until results are ready.</p>
