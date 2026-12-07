@@ -375,6 +375,51 @@ def _annotate_release_timing(db, run: Run, rows: list[dict]) -> None:
             row["release_basis"] = release_basis
 
 
+def aggregation_context(db, run: Run, title) -> dict:
+    """Baseline/rival context for aggregation (shared by execute + replay)."""
+    from datetime import timedelta
+
+    from app.engine.baselines import get_rating_shape_baseline
+
+    expected_language = title.original_language if title else None
+    baseline_row = get_baseline(db, "language", expected_language, "reviews_per_hour_mean")
+    genre = None
+    if title is not None and isinstance(title.extra_metadata, dict) and title.extra_metadata.get("genres"):
+        genre = str(title.extra_metadata["genres"][0])
+    rival_titles: list[str] = []
+    if title is not None:
+        own_releases = (
+            db.query(TitleRelease)
+            .filter(TitleRelease.title_id == title.id)
+            .order_by(TitleRelease.release_date)
+            .all()
+        )
+        if own_releases:
+            lo = own_releases[0].release_date - timedelta(days=60)
+            hi = own_releases[-1].release_date + timedelta(days=60)
+            rival_titles = [
+                row.name
+                for row in db.query(Title)
+                .join(TitleRelease, TitleRelease.title_id == Title.id)
+                .filter(
+                    Title.id != title.id,
+                    TitleRelease.release_date >= lo,
+                    TitleRelease.release_date <= hi,
+                )
+                .distinct()
+                .all()
+            ]
+    return {
+        "expected_language": expected_language,
+        "expected_per_hour": baseline_row.value if baseline_row else None,
+        "baseline_source": (
+            f"{baseline_row.dimension}:{baseline_row.cohort_key}@{baseline_row.version}" if baseline_row else None
+        ),
+        "rating_baseline": get_rating_shape_baseline(db, expected_language, genre),
+        "rival_titles": rival_titles,
+    }
+
+
 def _persist_reviews(db, run: Run, rows: list[dict], signal_results=None, embedding_vectors=None, clusters=None) -> dict:
     """Insert v2 reviews + signals + flags for this run (P1-14).
 
@@ -744,53 +789,16 @@ def execute_run(run_id: int) -> str:
                 {**row, "signals": {s.signal: s.value for s in signals}}
                 for row, (signals, _flags) in zip(rows, signal_results)
             ]
-            expected_language = title.original_language if title else None
-            baseline_row = get_baseline(db, "language", expected_language, "reviews_per_hour_mean")
-            expected_per_hour = baseline_row.value if baseline_row else None
-            baseline_source = (
-                f"{baseline_row.dimension}:{baseline_row.cohort_key}@{baseline_row.version}"
-                if baseline_row
-                else None
-            )
-            from app.engine.baselines import get_rating_shape_baseline
-
-            genre = None
-            if title is not None and isinstance(title.extra_metadata, dict) and title.extra_metadata.get("genres"):
-                genre = str(title.extra_metadata["genres"][0])
-            rating_baseline = get_rating_shape_baseline(db, expected_language, genre)
-            # Rival titles released within ±60 days for S11 (P2-09).
-            rival_titles: list[str] = []
-            if title is not None:
-                from datetime import timedelta
-
-                own_releases = (
-                    db.query(TitleRelease)
-                    .filter(TitleRelease.title_id == title.id)
-                    .order_by(TitleRelease.release_date)
-                    .all()
-                )
-                if own_releases:
-                    lo = own_releases[0].release_date - timedelta(days=60)
-                    hi = own_releases[-1].release_date + timedelta(days=60)
-                    rival_titles = [
-                        row.name
-                        for row in db.query(Title)
-                        .join(TitleRelease, TitleRelease.title_id == Title.id)
-                        .filter(
-                            Title.id != title.id,
-                            TitleRelease.release_date >= lo,
-                            TitleRelease.release_date <= hi,
-                        )
-                        .distinct()
-                        .all()
-                    ]
+            context = aggregation_context(db, run, title)
+            expected_per_hour = context["expected_per_hour"]
+            baseline_source = context["baseline_source"]
             aggregation = aggregate_run(
                 agg_reviews,
-                expected_language=expected_language,
+                expected_language=context["expected_language"],
                 seed=run.seed or 42,
                 expected_per_hour=expected_per_hour,
-                rating_baseline=rating_baseline,
-                rival_titles=rival_titles,
+                rating_baseline=context["rating_baseline"],
+                rival_titles=context["rival_titles"],
             )
             waterfall = run_waterfall(signal_results)
             from app.engine.coordination_graph import build_coordination_graph

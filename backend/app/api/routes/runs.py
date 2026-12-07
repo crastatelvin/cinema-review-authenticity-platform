@@ -155,6 +155,18 @@ def cancel_run(run_id: int):
         return JSONResponse(status_code=202, content={"run_id": run.id, "status": run.status})
 
 
+@router.post("/{run_id}/replay")
+def replay(run_id: int):
+    """Rescore a run from stored reviews/signals (P2-19)."""
+    from app.services.replay import replay_run
+
+    with SessionLocal() as db:
+        result = replay_run(db, run_id)
+    if result is None:
+        return problem(404, "RUN_NOT_FOUND", f"No run with id {run_id}.", instance=f"/api/v1/runs/{run_id}/replay")
+    return result
+
+
 @router.get("/{run_id}/events")
 async def run_events(run_id: int, request: Request):
     """SSE stream of run events, resumable via Last-Event-ID (P1-05).
