@@ -19,6 +19,7 @@ import random
 import statistics
 from collections import defaultdict
 
+from app.engine.coordination import brigade_value
 from app.engine.language_mix import language_mix_analysis
 from app.engine.rating_shape import s6_value
 from app.engine.scoring import PRIOR_WEIGHTS, platform_divergences, score_review
@@ -99,6 +100,7 @@ def _platform_signal_values(
     expected_language: str | None,
     expected_per_hour: float | None = None,
     rating_baseline: dict | None = None,
+    rival_titles: list[str] | None = None,
 ) -> dict[str, dict[str, float | None]]:
     divergences = platform_divergences(prelim_risks)
     values: dict[str, dict[str, float | None]] = {}
@@ -111,7 +113,7 @@ def _platform_signal_values(
             "S8": divergences.get(platform),
             "S9": mix["value"] if mix["available"] else None,
             "S10": _s10_value(rows),
-            "S11": None,
+            "S11": brigade_value(rows, rival_titles or []),
             "S12": None,
         }
     return values
@@ -144,6 +146,7 @@ def aggregate_run(
     bootstrap_iterations: int = 1000,
     expected_per_hour: float | None = None,
     rating_baseline: dict | None = None,
+    rival_titles: list[str] | None = None,
 ) -> dict:
     """Aggregate normalized reviews (with attached ``signals`` dicts).
 
@@ -180,6 +183,7 @@ def aggregate_run(
         expected_language,
         expected_per_hour=expected_per_hour,
         rating_baseline=rating_baseline,
+        rival_titles=rival_titles,
     )
 
     # S8 significance (P1-37): permutation test per platform vs the rest,

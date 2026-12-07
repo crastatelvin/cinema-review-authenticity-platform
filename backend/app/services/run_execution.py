@@ -751,12 +751,39 @@ def execute_run(run_id: int) -> str:
             if title is not None and isinstance(title.extra_metadata, dict) and title.extra_metadata.get("genres"):
                 genre = str(title.extra_metadata["genres"][0])
             rating_baseline = get_rating_shape_baseline(db, expected_language, genre)
+            # Rival titles released within ±60 days for S11 (P2-09).
+            rival_titles: list[str] = []
+            if title is not None:
+                from datetime import timedelta
+
+                own_releases = (
+                    db.query(TitleRelease)
+                    .filter(TitleRelease.title_id == title.id)
+                    .order_by(TitleRelease.release_date)
+                    .all()
+                )
+                if own_releases:
+                    lo = own_releases[0].release_date - timedelta(days=60)
+                    hi = own_releases[-1].release_date + timedelta(days=60)
+                    rival_titles = [
+                        row.name
+                        for row in db.query(Title)
+                        .join(TitleRelease, TitleRelease.title_id == Title.id)
+                        .filter(
+                            Title.id != title.id,
+                            TitleRelease.release_date >= lo,
+                            TitleRelease.release_date <= hi,
+                        )
+                        .distinct()
+                        .all()
+                    ]
             aggregation = aggregate_run(
                 agg_reviews,
                 expected_language=expected_language,
                 seed=run.seed or 42,
                 expected_per_hour=expected_per_hour,
                 rating_baseline=rating_baseline,
+                rival_titles=rival_titles,
             )
             waterfall = run_waterfall(signal_results)
             _finish_stage(

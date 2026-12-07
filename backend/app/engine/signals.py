@@ -13,6 +13,7 @@ import hashlib
 from collections import Counter
 from dataclasses import dataclass, field
 
+from app.engine.coordination import author_repeat_value
 from app.engine.sentiment_v1 import sentiment_v1
 from app.engine.templates import ALL_PHRASES
 from app.engine.transliteration import canonical_form
@@ -105,6 +106,7 @@ def compute_signals(
     """
     normalized_texts = [" ".join((r.get("text") or "").lower().split()) for r in rows]
     text_counts = Counter(normalized_texts)
+    author_counts = Counter(r.get("author_hash") for r in rows if r.get("author_hash"))
     canonical_texts = [canonical_form(r.get("text") or "") for r in rows]
     canonical_counts = Counter(canonical_texts)
     max_cosines = _max_cosines(embedding_vectors) if embedding_vectors else [None] * len(rows)
@@ -243,6 +245,27 @@ def compute_signals(
                         {"sentiment": sentiment, "rating": float(rating)},
                     )
                 )
+
+        # S7 — author concentration (per-review repeat-author component)
+        s7_value = author_repeat_value(author_counts, row.get("author_hash"))
+        signals.append(
+            SignalResult(
+                "S7",
+                s7_value,
+                0.8,
+                {"author_review_count": author_counts.get(row.get("author_hash"), 0)},
+                MODEL_VERSION_INTERIM,
+            )
+        )
+        if s7_value >= 0.8:
+            flags.append(
+                FlagResult(
+                    "author_concentration",
+                    "medium",
+                    s7_value,
+                    {"author_review_count": author_counts.get(row.get("author_hash"), 0)},
+                )
+            )
 
         results.append((signals, flags))
     return results

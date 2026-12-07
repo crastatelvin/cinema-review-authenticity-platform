@@ -1344,7 +1344,7 @@ Rules: no task starts before its blockers are `[x]`; parallel-safe work is limit
 - [x] **P2-06** Near-duplicate clustering at scale (MinHash LSH + pgvector). Accept: 10k reviews clustered < 60 s.
 - [x] **P2-07** S6 rating distribution + cohort baselines. Accept: baseline computed per language × genre.
 - [ ] **P2-08** Learned aggregation weights (constrained logistic) vs priors; keep linear baseline. Accept: benchmark improvement documented.
-- [ ] **P2-09** S7 author concentration + S10 verified ratio + S11 brigade v1. Accept: unit tests on synthetic cohorts.
+- [x] **P2-09** S7 author concentration + S10 verified ratio + S11 brigade v1. Accept: unit tests on synthetic cohorts.
 - [ ] **P2-10** S12 coordination graph + component summary. Accept: graph build < 10 s for 10k reviews.
 - [ ] **P2-11** Evaluation harness + golden set + public benchmark page. Accept: one command reproduces metrics.
 - [x] **P2-12** Model registry, version pinning in runs, rollback path. Accept: run manifest lists exact versions.
@@ -1546,7 +1546,7 @@ Verified on 2026-12-07 with `python3 scripts/verify_plan.py`.
 | Section numbering | Regex over `## N.` and `### N.M` headings | 0–22 contiguous, no duplicates |
 | Task IDs | Extract `**P*-**`, compare per phase | 114 tasks, no duplicates, no gaps |
 | Task distribution | Count per phase | P0 18 · P1 45 · P2 19 · P3 20 · P4 12 |
-| Checkboxes | One open/done box per task ID | 114/114 (70 done, 44 open) |
+| Checkboxes | One open/done box per task ID | 114/114 (71 done, 43 open) |
 | Acceptance clauses | Every task line contains `Accept:` | 114/114 |
 | Required topics | Keyword groups for 22 non-functional areas | All present |
 | Phase sections | Checklist section exists for P0–P4 | All present |
