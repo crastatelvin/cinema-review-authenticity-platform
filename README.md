@@ -164,10 +164,25 @@ cinema-review/
 │   ├── package.json
 │   └── Dockerfile
 ├── docs/screenshots/
+├── docs/UPGRADE_PLAN.md
+├── docs/IMPLEMENTATION_PLAN.md
+├── docs/partners/
+├── scripts/verify_plan.py
 ├── docker-compose.yml
 ├── docker-compose.prod.yml
 └── README.md
 ```
+
+---
+
+## 📚 Documentation
+
+| Document | What it covers |
+|---|---|
+| [`docs/UPGRADE_PLAN.md`](docs/UPGRADE_PLAN.md) | Strategy: product definition, architecture, research engine, source access, design system, roadmap |
+| [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) | Execution: phase-by-phase build plan with 114 tracked tasks, acceptance criteria, and verification record |
+| [`docs/partners/`](docs/partners/) | Source access matrix, methodology one-pager, data terms, request template |
+| [`scripts/verify_plan.py`](scripts/verify_plan.py) | Checks the plans for broken numbering, task IDs, references and links (`python3 scripts/verify_plan.py`) |
 
 ---
 

@@ -1,20 +1,29 @@
 "use client";
 
 import { useState } from "react";
+import type { FormEvent } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { createAnalysis } from "../lib/api";
 
+const EXAMPLES = ["Jawan", "Animal", "Kalki 2898 AD", "12th Fail"];
+
 export default function HomePage() {
   const router = useRouter();
-  const [query, setQuery] = useState("https://en.wikipedia.org/wiki/Oppenheimer_(film)");
+  const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  async function startAnalysis() {
+  async function startAnalysis(event?: FormEvent) {
+    event?.preventDefault();
+    if (!query.trim()) {
+      setError("Enter a movie name or a review page URL.");
+      return;
+    }
     try {
       setLoading(true);
       setError("");
-      const result = await createAnalysis(query);
+      const result = await createAnalysis(query.trim());
       router.push(`/analyze/${result.job_id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to submit analysis");
@@ -24,51 +33,79 @@ export default function HomePage() {
   }
 
   return (
-    <main className="container" style={{ padding: "42px 0 64px" }}>
-      <section className="panel" style={{ padding: 24 }}>
-        <h1 style={{ marginTop: 0, fontSize: 36 }}>AI Movie Review Authenticity Analyzer</h1>
-        <p className="muted" style={{ maxWidth: 760 }}>
-          Enter a movie review URL (or title in your configured sources) to run a cross-signal analysis
-          powered by NLP, duplicate-pattern detection, and authenticity scoring.
+    <main className="container">
+      <section className="hero">
+        <Image
+          src="/brand/cineverity-logo.png"
+          alt="Cineverity — Review Authenticity"
+          width={1100}
+          height={609}
+          className="hero-logo"
+          priority
+        />
+        <h1>Is this film&apos;s review buzz real?</h1>
+        <p className="muted hero-lead">
+          Search an Indian or global title, or paste a review page URL. Cineverity collects
+          cross-platform reviews, measures coordination and manipulation signals, and returns an
+          explainable risk score per platform and per review.
         </p>
 
-        <div style={{ display: "grid", gap: 10, marginTop: 18 }}>
-          <label htmlFor="query" className="muted">
-            Movie URL or Query
+        <form className="search-bar" onSubmit={startAnalysis}>
+          <label htmlFor="query" className="sr-only">
+            Movie name or review URL
           </label>
           <input
             id="query"
             className="input"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Paste review page URL..."
+            placeholder="e.g. Jawan, or https://www.bookmyshow.com/movies/..."
+            autoComplete="off"
           />
+          <button className="btn btn-primary" type="submit" disabled={loading}>
+            {loading ? "Starting…" : "Analyze"}
+          </button>
+        </form>
+
+        <div className="example-row" aria-label="Example searches">
+          <span className="muted">Try:</span>
+          {EXAMPLES.map((example) => (
+            <button
+              key={example}
+              type="button"
+              className="chip"
+              onClick={() => setQuery(example)}
+            >
+              {example}
+            </button>
+          ))}
         </div>
 
-        <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
-          <button className="btn btn-primary" onClick={startAnalysis} disabled={loading}>
-            {loading ? "Submitting..." : "Start Live Analysis"}
-          </button>
-          <button className="btn btn-secondary" onClick={() => router.push("/chat")}>
-            Open AI Chat
-          </button>
-        </div>
-        {error ? <p style={{ color: "var(--danger)", marginTop: 12 }}>{error}</p> : null}
+        {error ? <p className="error-text">{error}</p> : null}
       </section>
 
-      <section style={{ display: "grid", gap: 12, marginTop: 20 }}>
-        <div className="panel" style={{ padding: 16 }}>
-          <strong>Live stack</strong>
-          <p className="muted" style={{ marginBottom: 0 }}>
-            FastAPI + Celery + PostgreSQL/pgvector + Next.js with streaming chat and dynamic job polling.
+      <section className="feature-grid">
+        <article className="panel feature-card">
+          <h3>Cross-platform signals</h3>
+          <p className="muted">
+            Duplicate text, template reuse, rating–sentiment mismatch, burst timing, and
+            language-aware adjustments are combined per platform.
           </p>
-        </div>
-        <div className="panel" style={{ padding: 16 }}>
-          <strong>Scoring approach</strong>
-          <p className="muted" style={{ marginBottom: 0 }}>
-            Combines transformer probability, language-aware adjustments, and platform-level signal aggregation.
+        </article>
+        <article className="panel feature-card">
+          <h3>Indian review ecosystems</h3>
+          <p className="muted">
+            BookMyShow, IMDb India, Times of India, Koimoi, Bollywood Hungama, and Reddit
+            communities — including Hinglish and code-mixed text.
           </p>
-        </div>
+        </article>
+        <article className="panel feature-card">
+          <h3>Explainable output</h3>
+          <p className="muted">
+            Every score traces back to the reviews and signals that produced it, with coverage
+            caveats when a source cannot be reached.
+          </p>
+        </article>
       </section>
     </main>
   );
