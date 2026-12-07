@@ -108,6 +108,37 @@ def _finish_stage(db, row: RunStage, status: str, counts: dict | None = None, er
     db.commit()
 
 
+def compute_coverage(
+    planned_keys: list[str],
+    succeeded_keys: list[str],
+    failures: list[dict],
+    skipped: list[dict],
+    review_count: int,
+) -> dict:
+    """Aggregate coverage status for a run (P1-06, plan §11.4 taxonomy).
+
+    status: ``ok`` (everything planned succeeded), ``partial`` (some
+    reviews collected but sources failed/skipped), ``failed`` (no
+    reviews at all). ``insufficient_coverage`` is an aggregation-level
+    verdict added in P1-21 when review counts are too small to score.
+    """
+    if review_count == 0:
+        status = "failed"
+    elif failures or skipped:
+        status = "partial"
+    else:
+        status = "ok"
+    return {
+        "status": status,
+        "requested": len(planned_keys),
+        "succeeded": succeeded_keys,
+        "failed": failures,
+        "skipped": skipped,
+        "reviews": review_count,
+        "coverage_ratio": round(len(succeeded_keys) / len(planned_keys), 3) if planned_keys else 0.0,
+    }
+
+
 def _source_class(key: str):
     """Map a planned source key to its adapter class (None if not built yet)."""
     from app.scrapers.api_sources import OMDBSource, RedditSource, TMDBSource
@@ -220,11 +251,13 @@ def execute_run(run_id: int) -> str:
             rows: list[dict] = []
             source_failures: list[dict] = []
             provider_ratings: dict = {}
+            succeeded_keys: list[str] = []
+            adapter_skipped: list[dict] = []
             for (key, instance), result in zip(sources, results):
                 stage_row = _start_stage(db, run.id, "fetch", source_key=key)
                 if instance is None:
                     _finish_stage(db, stage_row, "skipped", {}, "adapter not yet available (see plan)")
-                    source_failures.append({"platform": key, "error": "adapter not yet available"})
+                    adapter_skipped.append({"key": key, "reason": "adapter not yet available"})
                     continue
                 ratings = getattr(instance, "provider_ratings", None)
                 if ratings:
@@ -236,6 +269,7 @@ def execute_run(run_id: int) -> str:
                     continue
                 reviews = [review_to_row(rv) for rv in result]
                 rows.extend(reviews)
+                succeeded_keys.append(key)
                 _finish_stage(db, stage_row, "completed", {"reviews": len(reviews)})
                 emitter.emit(
                     "stage",
@@ -282,10 +316,14 @@ def execute_run(run_id: int) -> str:
 
             # --- persist ---
             current_stage = _start_stage(db, run.id, "persist")
+            coverage = compute_coverage(
+                plan.keys(), succeeded_keys, source_failures, skipped + adapter_skipped, len(rows)
+            )
             run.stats = {
                 "reviews": len(rows),
                 "authenticity_score": analysis.get("authenticity_score"),
                 "source_failures": source_failures,
+                "coverage": coverage,
                 **({"provider_ratings": provider_ratings} if provider_ratings else {}),
             }
             run.status = "completed"
@@ -294,7 +332,11 @@ def execute_run(run_id: int) -> str:
             _finish_stage(db, current_stage, "completed", {"reviews": len(rows)})
             emitter.emit(
                 "run.completed",
-                {"reviews": len(rows), "authenticity_score": analysis.get("authenticity_score")},
+                {
+                    "reviews": len(rows),
+                    "authenticity_score": analysis.get("authenticity_score"),
+                    "coverage_status": coverage["status"],
+                },
             )
             return "completed"
         except Exception as exc:
@@ -302,7 +344,16 @@ def execute_run(run_id: int) -> str:
             if current_stage is not None and current_stage.status == "running":
                 _finish_stage(db, current_stage, "failed", {}, str(exc))
             run.status = "failed"
-            run.stats = {"error": str(exc)}
+            failed_coverage = compute_coverage(
+                plan.keys() if "plan" in locals() else [],
+                succeeded_keys if "succeeded_keys" in locals() else [],
+                source_failures if "source_failures" in locals() else [],
+                (skipped + adapter_skipped)
+                if ("skipped" in locals() and "adapter_skipped" in locals())
+                else [],
+                0,
+            )
+            run.stats = {"error": str(exc), "coverage": failed_coverage}
             run.finished_at = _now()
             db.commit()
             emitter.emit("run.failed", {"error": str(exc)})

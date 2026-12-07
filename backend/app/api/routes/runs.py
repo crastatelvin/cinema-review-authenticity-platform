@@ -193,4 +193,5 @@ def get_run(run_id: int):
             "started_at": run.started_at.isoformat() if run.started_at else None,
             "finished_at": run.finished_at.isoformat() if run.finished_at else None,
             "stats": run.stats,
+            "coverage": (run.stats or {}).get("coverage"),
         }
