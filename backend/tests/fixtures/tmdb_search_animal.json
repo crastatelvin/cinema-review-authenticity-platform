@@ -1,0 +1,24 @@
+{
+  "page": 1,
+  "results": [
+    {
+      "id": 858485,
+      "title": "Animal",
+      "original_title": "Animal",
+      "original_language": "hi",
+      "release_date": "2023-12-01",
+      "popularity": 98.7,
+      "poster_path": "/abc123.jpg"
+    },
+    {
+      "id": 27205,
+      "title": "Animal",
+      "original_title": "Animal",
+      "original_language": "en",
+      "release_date": "2014-05-17",
+      "popularity": 12.3,
+      "poster_path": "/def456.jpg"
+    }
+  ],
+  "total_results": 2
+}
