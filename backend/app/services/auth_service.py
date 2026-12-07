@@ -70,6 +70,10 @@ def verify_magic_link(db, token: str, user_agent: str | None = None) -> tuple[Us
         return None
     row.used_at = _now()
     user = get_or_create_user(db, row.email)
+    # Every account gets a personal org with owner membership (P3-02).
+    from app.services.org_service import get_or_create_personal_org
+
+    get_or_create_personal_org(db, user)
     session_token = secrets.token_urlsafe(32)
     db.add(
         Session(

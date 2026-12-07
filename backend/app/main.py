@@ -13,6 +13,7 @@ from app.api.routes.auth import router as auth_router
 from app.api.routes.chat import router as chat_router
 from app.api.routes.health import router as health_router
 from app.api.routes.models import router as models_router
+from app.api.routes.orgs import router as orgs_router
 from app.api.routes.runs import router as runs_router
 from app.api.routes.titles import router as titles_router
 from app.core.config import settings
@@ -67,6 +68,7 @@ app.include_router(annotations_router, dependencies=[Depends(require_api_key)])
 app.include_router(models_router, dependencies=[Depends(require_api_key)])
 # Auth routes manage their own credential checks (session cookie or legacy key).
 app.include_router(auth_router)
+app.include_router(orgs_router)
 
 Instrumentator().instrument(app)
 

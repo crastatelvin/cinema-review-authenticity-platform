@@ -58,6 +58,7 @@ def _upsert_title(db, candidate) -> Title:
 @router.post("", status_code=201)
 async def create_run(
     payload: CreateRunRequest,
+    request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ):
     request_hash = _request_hash(payload)
@@ -107,8 +108,20 @@ async def create_run(
             )
 
         title = _upsert_title(db, candidate) if candidate else None
+        # Stamp the creator's primary org when signed in (P3-02).
+        org_id = None
+        try:
+            from app.security import get_current_user
+            from app.services.org_service import primary_org_id
+
+            current_user = get_current_user(request)
+            if current_user is not None:
+                org_id = primary_org_id(db, current_user.id)
+        except Exception:
+            org_id = None
         run = Run(
             title_id=title.id if title else None,
+            org_id=org_id,
             input_type=resolution.input_type,
             input_value=payload.query,
             status="queued",
@@ -216,6 +229,25 @@ async def run_events(run_id: int, request: Request):
     )
 
 
+def _run_visible(db, run, request: Request) -> bool:
+    """Org visibility (P3-02): org-scoped runs are member-only; legacy
+    runs (org_id NULL) and legacy-key callers keep access."""
+    if run.org_id is None:
+        return True
+    from app.security import get_current_user
+    from app.services.org_service import user_role
+
+    try:
+        user = get_current_user(request)
+    except Exception:
+        return True  # legacy-key path has no session; keep prior behavior
+    if user is None:
+        # No session: legacy API key already authorized at the router
+        # dependency layer; treat as operator access in this build.
+        return True
+    return user_role(db, user.id, run.org_id) is not None
+
+
 def _etag(payload: dict) -> str:
     canonical = json.dumps(payload, sort_keys=True, default=str)
     return '"' + hashlib.sha256(canonical.encode()).hexdigest()[:32] + '"'
@@ -233,7 +265,7 @@ def _conditional_json(request: Request, payload: dict):
 def get_run(run_id: int, request: Request):
     with SessionLocal() as db:
         run = db.get(Run, run_id)
-        if run is None:
+        if run is None or not _run_visible(db, run, request):
             return problem(404, "RUN_NOT_FOUND", f"No run with id {run_id}.", instance=f"/api/v1/runs/{run_id}")
         stage_rows = (
             db.query(RunStage)

@@ -189,6 +189,7 @@ class Run(Base):
     __tablename__ = "runs"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     project_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)  # FK added with orgs (P3)
+    org_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("orgs.id"), nullable=True, index=True)
     title_id: Mapped[int | None] = mapped_column(ForeignKey("titles.id"), nullable=True, index=True)
     input_type: Mapped[str] = mapped_column(String(16))  # name | url
     input_value: Mapped[str] = mapped_column(String(1024))
