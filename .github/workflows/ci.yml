@@ -24,7 +24,7 @@ jobs:
       - name: Boot smoke test (import app)
         run: uv run python -c "from app.main import app; print('app import ok')"
       - name: Tests
-        run: uv run pytest -q
+        run: uv run pytest -q --cov=app --cov-report=term-missing
 
   frontend:
     runs-on: ubuntu-latest

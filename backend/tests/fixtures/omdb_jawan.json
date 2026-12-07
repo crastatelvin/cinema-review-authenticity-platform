@@ -1,0 +1,8 @@
+{
+  "Response": "True",
+  "Title": "Jawan",
+  "Ratings": [
+    {"Source": "Internet Movie Database", "Value": "8.5/10"},
+    {"Source": "Rotten Tomatoes", "Value": "91%"}
+  ]
+}

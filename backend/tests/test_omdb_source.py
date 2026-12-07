@@ -1,18 +1,14 @@
 """P0-06: OMDb aggregate ratings are baseline metadata, never reviews."""
 
 import asyncio
+import json
+from pathlib import Path
 
 from app.scrapers import api_sources
 from app.scrapers.api_sources import OMDBSource
 
-CANNED = {
-    "Response": "True",
-    "Title": "Jawan",
-    "Ratings": [
-        {"Source": "Internet Movie Database", "Value": "8.5/10"},
-        {"Source": "Rotten Tomatoes", "Value": "91%"},
-    ],
-}
+FIXTURES = Path(__file__).parent / "fixtures"
+CANNED = json.loads((FIXTURES / "omdb_jawan.json").read_text())
 
 
 class _FakeResponse:
