@@ -786,6 +786,9 @@ def execute_run(run_id: int) -> str:
                 rival_titles=rival_titles,
             )
             waterfall = run_waterfall(signal_results)
+            from app.engine.coordination_graph import build_coordination_graph
+
+            coordination = build_coordination_graph(rows)
             _finish_stage(
                 db,
                 current_stage,
@@ -848,6 +851,8 @@ def execute_run(run_id: int) -> str:
                 "language_mix": language_mix,
                 "aggregation": aggregation,
                 "waterfall": waterfall,
+                "coordination": coordination,
+                "coordination": coordination,
                 "quality": quality,
                 "model_versions": {
                     "deception": (

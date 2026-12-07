@@ -20,6 +20,7 @@ import statistics
 from collections import defaultdict
 
 from app.engine.coordination import brigade_value
+from app.engine.coordination_graph import coordination_value
 from app.engine.language_mix import language_mix_analysis
 from app.engine.rating_shape import s6_value
 from app.engine.scoring import PRIOR_WEIGHTS, platform_divergences, score_review
@@ -114,7 +115,7 @@ def _platform_signal_values(
             "S9": mix["value"] if mix["available"] else None,
             "S10": _s10_value(rows),
             "S11": brigade_value(rows, rival_titles or []),
-            "S12": None,
+            "S12": coordination_value(rows),
         }
     return values
 
