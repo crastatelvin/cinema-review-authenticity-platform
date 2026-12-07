@@ -1281,7 +1281,7 @@ Rules: no task starts before its blockers are `[x]`; parallel-safe work is limit
 - [x] **P0-12** Delete dead code: `ReviewPayload` if unused, `AnalyzeRequest.platforms` or implement it, unused cache helper. Accept: grep-clean; tests pass.
 - [x] **P0-13** Brand integration: logo assets, navbar mark, hero logo, favicon, OG image, metadata. Accept: build passes; assets return 200; README logo unchanged.
 - [x] **P0-14** Add `docs/IMPLEMENTATION_PLAN.md` and link from README/UPGRADE_PLAN. Accept: docs discoverable.
-- [ ] **P0-15** Frontend test harness: Vitest + Testing Library + axe, wired into CI. Accept: `npm test` runs and fails on a deliberately broken assertion.
+- [x] **P0-15** Frontend test harness: Vitest + Testing Library + axe, wired into CI. Accept: `npm test` runs and fails on a deliberately broken assertion.
 - [ ] **P0-16** Backend test harness: `backend/tests/` with `fixtures/`, pytest config, coverage report. Accept: `pytest` collects tests for every module touched in P0; coverage printed.
 - [ ] **P0-17** Run `scripts/verify_plan.py` in CI and pre-commit. Accept: CI fails on a task without an `Accept:` clause or a broken cross-reference.
 - [ ] **P0-18** `.env.example` parity: every setting in `backend/app/core/config.py` documented; test asserts parity. Accept: no undocumented setting; no documented setting that the code ignores.
@@ -1546,7 +1546,7 @@ Verified on 2026-12-07 with `python3 scripts/verify_plan.py`.
 | Section numbering | Regex over `## N.` and `### N.M` headings | 0–22 contiguous, no duplicates |
 | Task IDs | Extract `**P*-**`, compare per phase | 114 tasks, no duplicates, no gaps |
 | Task distribution | Count per phase | P0 18 · P1 45 · P2 19 · P3 20 · P4 12 |
-| Checkboxes | One open/done box per task ID | 114/114 (14 done, 100 open) |
+| Checkboxes | One open/done box per task ID | 114/114 (15 done, 99 open) |
 | Acceptance clauses | Every task line contains `Accept:` | 114/114 |
 | Required topics | Keyword groups for 22 non-functional areas | All present |
 | Phase sections | Checklist section exists for P0–P4 | All present |
