@@ -52,3 +52,31 @@ def factory(db_factory):
 def test_session_factory(db_factory):
     """Alias used by test_v1_api.py."""
     return db_factory
+
+
+def _fake_encode(texts):
+    """Deterministic 384-dim stand-in for the ST model (P1-35).
+
+    Texts sharing a keyword bucket ("interval", "boring") or identical
+    prefixes map to identical vectors (cosine 1.0); others are
+    near-orthogonal. Avoids downloading the real model in tests.
+    """
+    import hashlib
+    import math
+
+    vectors = []
+    for text in texts:
+        lowered = text.lower()
+        seed = "interval" if "interval" in lowered else ("boring" if "boring" in lowered else text[:40])
+        digest = hashlib.sha256(seed.encode()).digest()
+        vec = [digest[j % 32] / 255 - 0.5 for j in range(384)]
+        norm = math.sqrt(sum(v * v for v in vec)) or 1.0
+        vectors.append([v / norm for v in vec])
+    return vectors
+
+
+@pytest.fixture(autouse=True)
+def _fake_embeddings(monkeypatch):
+    from app.services import run_execution
+
+    monkeypatch.setattr(run_execution, "encode_texts", _fake_encode)

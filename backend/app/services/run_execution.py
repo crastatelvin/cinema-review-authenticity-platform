@@ -31,6 +31,7 @@ from app.db.models import (
     Movie,
     Platform,
     Review,
+    ReviewEmbedding,
     ReviewFlag,
     ReviewSignal,
     Run,
@@ -41,6 +42,7 @@ from app.db.models import (
     TitleRelease,
 )
 from app.db.session import SessionLocal
+from app.db.vector_store import EMBEDDING_MODEL, encode_texts
 from app.engine.aggregation import aggregate_run
 from app.engine.explanations import run_waterfall
 from app.engine.language_mix import language_mix_analysis
@@ -290,7 +292,7 @@ def _annotate_release_timing(db, run: Run, rows: list[dict]) -> None:
             row["release_basis"] = release_basis
 
 
-def _persist_reviews(db, run: Run, rows: list[dict], signal_results=None) -> dict:
+def _persist_reviews(db, run: Run, rows: list[dict], signal_results=None, embedding_vectors=None) -> dict:
     """Insert v2 reviews + signals + flags for this run (P1-14).
 
     A legacy ``movies`` mirror row is written because reviews.movie_id
@@ -307,7 +309,8 @@ def _persist_reviews(db, run: Run, rows: list[dict], signal_results=None) -> dic
 
     signal_count = 0
     flag_count = 0
-    for row, (signals, flags) in zip(rows, signal_results):
+    embedding_count = 0
+    for index, (row, (signals, flags)) in enumerate(zip(rows, signal_results)):
         content_hash = content_hash_for(row)
         try:
             platform = Platform(row.get("platform") or "generic_web")
@@ -341,6 +344,17 @@ def _persist_reviews(db, run: Run, rows: list[dict], signal_results=None) -> dic
         )
         db.add(review)
         db.flush()
+        if embedding_vectors and index < len(embedding_vectors):
+            vector = embedding_vectors[index]
+            db.add(
+                ReviewEmbedding(
+                    review_id=review.id,
+                    embedding=[float(x) for x in vector],
+                    model=EMBEDDING_MODEL,
+                    dim=len(vector),
+                )
+            )
+            embedding_count += 1
         for signal in signals:
             db.add(
                 ReviewSignal(
@@ -366,7 +380,12 @@ def _persist_reviews(db, run: Run, rows: list[dict], signal_results=None) -> dic
             )
             flag_count += 1
     db.commit()
-    return {"reviews_persisted": len(rows), "signals": signal_count, "flags": flag_count}
+    return {
+        "reviews_persisted": len(rows),
+        "signals": signal_count,
+        "flags": flag_count,
+        "embeddings_written": embedding_count,
+    }
 
 
 def execute_run(run_id: int) -> str:
@@ -493,7 +512,12 @@ def execute_run(run_id: int) -> str:
                     f"Source failures: {source_failures}"
                 )
             analysis = analyze_reviews(rows)
-            signal_results = compute_signals(rows)
+            try:
+                embedding_vectors = encode_texts([r.get("text") or "" for r in rows])
+            except Exception as exc:  # embeddings are enrichment, never fatal
+                logger.warning("embedding_failed", run_id=run.id, error=str(exc))
+                embedding_vectors = None
+            signal_results = compute_signals(rows, embedding_vectors=embedding_vectors)
             _finish_stage(
                 db,
                 current_stage,
@@ -533,7 +557,7 @@ def execute_run(run_id: int) -> str:
             coverage = compute_coverage(
                 plan.keys(), succeeded_keys, source_failures, skipped + adapter_skipped, len(rows)
             )
-            persisted = _persist_reviews(db, run, rows, signal_results)
+            persisted = _persist_reviews(db, run, rows, signal_results, embedding_vectors)
             temporal = temporal_analysis(rows, analysis_timezone=run.timezone or "Asia/Kolkata")
             # S8 from v2 platform risks when available (P1-21), else legacy.
             v2_risks = {

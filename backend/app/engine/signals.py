@@ -58,13 +58,47 @@ def _template_matches(text: str) -> list[dict]:
     return matches
 
 
-def compute_signals(rows: list[dict]) -> list[tuple[list[SignalResult], list[FlagResult]]]:
-    """Compute S1-S5 per review. Input rows are normalized dicts."""
+def _max_cosines(vectors: list[list[float]]) -> list[float | None]:
+    """Max cosine similarity to any *other* review, per row (P1-35)."""
+    n = len(vectors)
+    if n < 2:
+        return [None] * n
+    try:
+        import numpy as np
+    except ImportError:  # pragma: no cover - numpy ships with transformers
+        return [None] * n
+    matrix = np.asarray(vectors, dtype=np.float64)
+    norms = np.linalg.norm(matrix, axis=1, keepdims=True)
+    norms[norms == 0] = 1.0
+    matrix = matrix / norms
+    result: list[float | None] = []
+    chunk = 256
+    for start in range(0, n, chunk):
+        block = matrix[start : start + chunk]
+        similarities = block @ matrix.T
+        for offset in range(block.shape[0]):
+            row = similarities[offset].copy()
+            row[start + offset] = -np.inf  # exclude self
+            result.append(float(row.max()))
+    return result
+
+
+def compute_signals(
+    rows: list[dict],
+    embedding_vectors: list[list[float]] | None = None,
+) -> list[tuple[list[SignalResult], list[FlagResult]]]:
+    """Compute S1-S5 per review. Input rows are normalized dicts.
+
+    ``embedding_vectors`` (aligned with rows) enables the S2 vector
+    path: near-duplicates by cosine >= 0.92, complementing exact text
+    matching (full clustering lands in P2-06).
+    """
     normalized_texts = [" ".join((r.get("text") or "").lower().split()) for r in rows]
     text_counts = Counter(normalized_texts)
+    max_cosines = _max_cosines(embedding_vectors) if embedding_vectors else [None] * len(rows)
 
     results: list[tuple[list[SignalResult], list[FlagResult]]] = []
-    for row, normalized in zip(rows, normalized_texts):
+    for index, (row, normalized) in enumerate(zip(rows, normalized_texts)):
         text = row.get("text") or ""
         signals: list[SignalResult] = []
         flags: list[FlagResult] = []
@@ -78,13 +112,25 @@ def compute_signals(rows: list[dict]) -> list[tuple[list[SignalResult], list[Fla
         if fake_probability >= 0.8:
             flags.append(FlagResult("deceptive_probability_high", "high", fake_probability, {"value": fake_probability}))
 
-        # S2 — exact-duplicate membership within the run (near-dup in P2-06)
+        # S2 — duplicate membership: exact text, or embedding near-duplicate (P1-35)
         dup_count = text_counts[normalized]
+        max_cosine = max_cosines[index] if index < len(max_cosines) else None
+        vector_dup = max_cosine is not None and max_cosine >= 0.92
+        s2_evidence: dict = {"exact_duplicate_count": dup_count}
+        if max_cosine is not None:
+            s2_evidence["max_cosine"] = round(max_cosine, 4)
+        s2_evidence["method"] = "exact+embedding" if (dup_count > 1 and vector_dup) else (
+            "exact" if dup_count > 1 else ("embedding" if vector_dup else "none")
+        )
         signals.append(
-            SignalResult("S2", 1.0 if dup_count > 1 else 0.0, 1.0, {"exact_duplicate_count": dup_count}, MODEL_VERSION_INTERIM)
+            SignalResult("S2", 1.0 if (dup_count > 1 or vector_dup) else 0.0, 1.0, s2_evidence, MODEL_VERSION_INTERIM)
         )
         if dup_count > 1:
             flags.append(FlagResult("exact_duplicate", "medium", 1.0, {"exact_duplicate_count": dup_count}))
+        elif vector_dup:
+            flags.append(
+                FlagResult("near_duplicate", "medium", round(max_cosine, 4), {"max_cosine": round(max_cosine, 4)})
+            )
 
         # S3 — template / PR phrase reuse
         matches = _template_matches(text)

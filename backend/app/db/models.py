@@ -113,6 +113,9 @@ class ReviewEmbedding(Base):
     )
     review_id: Mapped[int] = mapped_column(ForeignKey("reviews.id"), primary_key=True)
     embedding: Mapped[list[float]] = mapped_column(Vector(384))
+    model: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    dim: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     review = relationship("Review", back_populates="embedding")
 
 
