@@ -40,6 +40,9 @@ class NormalizedReview:
     language: str = "en"
     posted_at: datetime | None = None
     source_url: str | None = None
+    # v2 adapter fields (P1-07 normalization consumes these when set).
+    rating_scale: str | None = None
+    verified: bool | None = None
 
 
 class BaseReviewSource:

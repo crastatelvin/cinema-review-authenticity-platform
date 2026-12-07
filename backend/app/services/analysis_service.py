@@ -49,6 +49,8 @@ def review_to_row(rv) -> dict:
         "language": rv.language or detect_language(rv.text),
         "posted_at": rv.posted_at,
         "source_url": rv.source_url,
+        "rating_scale": getattr(rv, "rating_scale", None),
+        "verified": getattr(rv, "verified", None),
     }
 
 

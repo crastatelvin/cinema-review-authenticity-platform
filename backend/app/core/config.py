@@ -19,6 +19,9 @@ class Settings(BaseSettings):
     reddit_client_secret: str = ""
     reddit_user_agent: str = "cinema-review-bot/1.0"
     allow_cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    # Salt for author hashing (P1-07); set a strong unique value per
+    # deployment — the default is a development placeholder only.
+    author_hash_salt: str = "cineverity-dev-salt-change-me"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

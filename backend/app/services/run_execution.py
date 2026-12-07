@@ -27,6 +27,7 @@ from app.core.config import settings
 from app.db.models import Run, RunEvent, RunStage, Title
 from app.db.session import SessionLocal
 from app.ml.duplicate import duplicate_fraction
+from app.services.normalization import normalize_row
 from app.services.analysis_service import (
     SOURCE_TIMEOUT_SECONDS,
     analyze_reviews,
@@ -283,8 +284,9 @@ def execute_run(run_id: int) -> str:
             )
             emitter.emit("stage", {"stage": "fetch", "status": "completed", "count": len(rows)})
 
-            # --- normalize (language detection already applied per row) ---
+            # --- normalize (P1-07: script/language, rating scale, author hash) ---
             current_stage = _start_stage(db, run.id, "normalize")
+            rows = [normalize_row(r) for r in rows]
             _finish_stage(db, current_stage, "completed", {"reviews": len(rows)})
 
             # --- dedupe (exact-match for now; clustering is P2-06) ---
