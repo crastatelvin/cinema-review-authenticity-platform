@@ -39,6 +39,19 @@ from app.scrapers.scraped_sources import (
 logger = structlog.get_logger(__name__)
 
 
+def review_to_row(rv) -> dict:
+    """NormalizedReview -> plain dict used across the pipeline (P1-05)."""
+    return {
+        "platform": rv.platform,
+        "text": rv.text,
+        "rating": rv.rating,
+        "author": rv.author,
+        "language": rv.language or detect_language(rv.text),
+        "posted_at": rv.posted_at,
+        "source_url": rv.source_url,
+    }
+
+
 def analyze_reviews(raw_reviews: list[dict]) -> dict:
     by_platform: dict[str, list[dict]] = {}
     for row in raw_reviews:
@@ -117,17 +130,7 @@ async def collect_reviews(query: str) -> tuple[list[dict], list[dict], dict]:
             logger.warning("source_collection_failed", platform=failures[-1]["platform"], error=failures[-1]["error"])
             continue
         for rv in result:
-            rows.append(
-                {
-                    "platform": rv.platform,
-                    "text": rv.text,
-                    "rating": rv.rating,
-                    "author": rv.author,
-                    "language": rv.language or detect_language(rv.text),
-                    "posted_at": rv.posted_at,
-                    "source_url": rv.source_url,
-                }
-            )
+            rows.append(review_to_row(rv))
     return rows, failures, provider_ratings
 
 

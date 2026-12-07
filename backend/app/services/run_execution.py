@@ -1,28 +1,167 @@
-"""Minimal v2 run execution (P1-04).
+"""Staged run orchestration (P1-05, plan §11).
 
-Runs the existing collection/analysis pipeline against a v2 ``runs``
-row and records status + headline stats. Stage orchestration with
-Redis Streams events replaces this function's internals in P1-05;
-review-level persistence lands in P1-14. Kept deliberately thin so
-POST /api/v1/runs is never a dead endpoint.
+Pipeline: resolve -> plan -> fetch -> normalize -> dedupe -> cluster
+-> score -> calibrate -> aggregate -> explain -> persist.
+
+Every stage writes a ``run_stages`` row; every significant transition
+writes a ``run_events`` row (the replayable source of truth) and a
+best-effort entry on the Redis stream ``run:{id}:events``. The DB —
+not Redis — backs the SSE replay endpoint, so events survive Redis
+outages (plan §11.2/§11.4).
+
+Stages whose real implementation lands in later tasks are recorded as
+``skipped`` with a reason, never silently passed: clustering (P2-06),
+calibration (P1-15/P2-04). Review-level persistence lands in P1-14.
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import datetime, timezone
 
+import redis
 import structlog
 
-from app.db.models import Run
+from app.core.config import settings
+from app.db.models import Run, RunEvent, RunStage, Title
 from app.db.session import SessionLocal
-from app.services.analysis_service import analyze_reviews, collect_reviews
+from app.ml.duplicate import duplicate_fraction
+from app.services.analysis_service import (
+    SOURCE_TIMEOUT_SECONDS,
+    analyze_reviews,
+    review_to_row,
+)
+from app.services.source_planner import plan_sources
+from app.services.title_resolution import ResolutionResult, TitleCandidate, detect_platform
 
 logger = structlog.get_logger(__name__)
+
+STAGES = (
+    "resolve",
+    "plan",
+    "fetch",
+    "normalize",
+    "dedupe",
+    "cluster",
+    "score",
+    "calibrate",
+    "aggregate",
+    "explain",
+    "persist",
+)
+
+TERMINAL_RUN_STATUSES = {"completed", "failed", "cancelled"}
 
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _redis_client() -> redis.Redis:
+    return redis.Redis.from_url(
+        settings.redis_url, socket_connect_timeout=2, socket_timeout=2, decode_responses=True
+    )
+
+
+class _Emitter:
+    """Persists run events (DB) and mirrors them to Redis Streams."""
+
+    def __init__(self, db, run_id: int):
+        self.db = db
+        self.run_id = run_id
+        self.seq = 0
+
+    def emit(self, event_type: str, payload: dict) -> int:
+        self.seq += 1
+        self.db.add(
+            RunEvent(run_id=self.run_id, seq=self.seq, type=event_type, payload=payload)
+        )
+        self.db.commit()
+        try:
+            _redis_client().xadd(
+                f"run:{self.run_id}:events",
+                {"seq": str(self.seq), "type": event_type, "payload": json.dumps(payload)},
+                maxlen=10000,
+                approximate=True,
+            )
+        except Exception as exc:  # Redis is a mirror; the DB row above is authoritative.
+            logger.warning("redis_stream_unavailable", run_id=self.run_id, error=str(exc))
+        return self.seq
+
+
+def _start_stage(db, run_id: int, stage: str, source_key: str | None = None) -> RunStage:
+    row = RunStage(run_id=run_id, stage=stage, source_key=source_key, status="running", started_at=_now())
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+def _finish_stage(db, row: RunStage, status: str, counts: dict | None = None, error: str | None = None) -> None:
+    row.status = status
+    row.finished_at = _now()
+    if counts is not None:
+        row.counts = counts
+    if error is not None:
+        row.error = error
+    db.commit()
+
+
+def _source_class(key: str):
+    """Map a planned source key to its adapter class (None if not built yet)."""
+    from app.scrapers.api_sources import OMDBSource, RedditSource, TMDBSource
+    from app.scrapers.scraped_sources import (
+        BollywoodHungamaSource,
+        BookMyShowSource,
+        GenericReviewPageSource,
+        IMDBSource,
+        KoimoiSource,
+        LetterboxdSource,
+        MetacriticSource,
+        RottenTomatoesSource,
+        TimesOfIndiaSource,
+    )
+
+    return {
+        "tmdb": TMDBSource,
+        "reddit": RedditSource,
+        "omdb": OMDBSource,
+        "youtube": None,  # adapter lands in P1-10
+        "imdb": IMDBSource,
+        "bookmyshow": BookMyShowSource,
+        "koimoi": KoimoiSource,
+        "bollywood_hungama": BollywoodHungamaSource,
+        "times_of_india": TimesOfIndiaSource,
+        "rotten_tomatoes": RottenTomatoesSource,
+        "metacritic": MetacriticSource,
+        "letterboxd": LetterboxdSource,
+        "generic_web": GenericReviewPageSource,
+    }.get(key)
+
+
+async def _fetch_enabled_sources(query: str, keys: list[str]):
+    """Fetch each enabled source in isolation; returns (results, classes)."""
+    sources = []
+    for key in keys:
+        cls = _source_class(key)
+        sources.append((key, cls() if cls else None))
+    tasks = [
+        asyncio.wait_for(src.fetch_reviews(query), timeout=SOURCE_TIMEOUT_SECONDS) if src else None
+        for _key, src in sources
+    ]
+    results = []
+    for task in tasks:
+        if task is None:
+            results.append(None)
+        else:
+            results.append(task)
+    gathered = await asyncio.gather(*[t for t in tasks if t is not None], return_exceptions=True)
+    merged = []
+    gi = iter(gathered)
+    for task in results:
+        merged.append(None if task is None else next(gi))
+    return sources, merged
 
 
 def execute_run(run_id: int) -> str:
@@ -34,14 +173,115 @@ def execute_run(run_id: int) -> str:
         run.status = "running"
         run.started_at = _now()
         db.commit()
+
+        emitter = _Emitter(db, run.id)
+        current_stage: RunStage | None = None
         try:
-            rows, source_failures, provider_ratings = asyncio.run(collect_reviews(run.input_value))
+            # --- resolve (already resolved at creation; recorded here) ---
+            current_stage = _start_stage(db, run.id, "resolve")
+            emitter.emit("stage", {"stage": "resolve", "status": "started"})
+            _finish_stage(db, current_stage, "completed", {"title_id": run.title_id})
+            emitter.emit("stage", {"stage": "resolve", "status": "completed", "title_id": run.title_id})
+
+            # --- plan ---
+            current_stage = _start_stage(db, run.id, "plan")
+            emitter.emit("stage", {"stage": "plan", "status": "started"})
+            title = db.get(Title, run.title_id) if run.title_id else None
+            candidate = (
+                TitleCandidate(
+                    tmdb_id=title.tmdb_id,
+                    imdb_id=title.imdb_id,
+                    name=title.name,
+                    original_name=title.original_name,
+                    year=title.year,
+                    release_date=None,
+                    original_language=title.original_language,
+                    poster_url=None,
+                    popularity=0.0,
+                    confidence=1.0,
+                )
+                if title
+                else None
+            )
+            resolution = ResolutionResult(
+                input_type=run.input_type,
+                input_value=run.input_value,
+                platform=detect_platform(run.input_value) if run.input_type == "url" else None,
+            )
+            plan = plan_sources(resolution, candidate)
+            skipped = [{"key": s.key, "reason": s.reason} for s in plan.sources if not s.enabled]
+            _finish_stage(db, current_stage, "completed", {"planned": plan.keys(), "skipped": skipped})
+            emitter.emit("stage", {"stage": "plan", "status": "completed", "planned": plan.keys()})
+
+            # --- fetch (per-source stage rows) ---
+            current_stage = _start_stage(db, run.id, "fetch")
+            emitter.emit("stage", {"stage": "fetch", "status": "started"})
+            sources, results = asyncio.run(_fetch_enabled_sources(run.input_value, plan.enabled_keys))
+            rows: list[dict] = []
+            source_failures: list[dict] = []
+            provider_ratings: dict = {}
+            for (key, instance), result in zip(sources, results):
+                stage_row = _start_stage(db, run.id, "fetch", source_key=key)
+                if instance is None:
+                    _finish_stage(db, stage_row, "skipped", {}, "adapter not yet available (see plan)")
+                    source_failures.append({"platform": key, "error": "adapter not yet available"})
+                    continue
+                ratings = getattr(instance, "provider_ratings", None)
+                if ratings:
+                    provider_ratings[key] = ratings
+                if isinstance(result, BaseException):
+                    error = f"{type(result).__name__}: {result}"
+                    _finish_stage(db, stage_row, "failed", {}, error)
+                    source_failures.append({"platform": key, "error": error})
+                    continue
+                reviews = [review_to_row(rv) for rv in result]
+                rows.extend(reviews)
+                _finish_stage(db, stage_row, "completed", {"reviews": len(reviews)})
+                emitter.emit(
+                    "stage",
+                    {"stage": "fetch", "source": key, "status": "completed", "count": len(reviews)},
+                )
+            _finish_stage(
+                db,
+                current_stage,
+                "completed",
+                {"reviews": len(rows), "failures": source_failures},
+            )
+            emitter.emit("stage", {"stage": "fetch", "status": "completed", "count": len(rows)})
+
+            # --- normalize (language detection already applied per row) ---
+            current_stage = _start_stage(db, run.id, "normalize")
+            _finish_stage(db, current_stage, "completed", {"reviews": len(rows)})
+
+            # --- dedupe (exact-match for now; clustering is P2-06) ---
+            current_stage = _start_stage(db, run.id, "dedupe")
+            dup_fraction = duplicate_fraction([r["text"] for r in rows])
+            _finish_stage(db, current_stage, "completed", {"duplicate_fraction": dup_fraction})
+
+            current_stage = _start_stage(db, run.id, "cluster")
+            _finish_stage(db, current_stage, "skipped", {}, "near-duplicate clustering lands in P2-06")
+
+            # --- score / aggregate / explain (legacy engine until P1-14+) ---
+            current_stage = _start_stage(db, run.id, "score")
             if not rows:
                 raise ValueError(
-                    "No reviews fetched from configured sources for the provided input. "
+                    "No reviews fetched from enabled sources for the provided input. "
                     f"Source failures: {source_failures}"
                 )
             analysis = analyze_reviews(rows)
+            _finish_stage(db, current_stage, "completed", {"authenticity_score": analysis.get("authenticity_score")})
+
+            current_stage = _start_stage(db, run.id, "calibrate")
+            _finish_stage(db, current_stage, "skipped", {}, "legacy scoring is uncalibrated until P1-15/P2-04")
+
+            current_stage = _start_stage(db, run.id, "aggregate")
+            _finish_stage(db, current_stage, "completed", {"platforms": len(analysis.get("platforms", []))})
+
+            current_stage = _start_stage(db, run.id, "explain")
+            _finish_stage(db, current_stage, "completed", {"has_summary": bool(analysis.get("summary"))})
+
+            # --- persist ---
+            current_stage = _start_stage(db, run.id, "persist")
             run.stats = {
                 "reviews": len(rows),
                 "authenticity_score": analysis.get("authenticity_score"),
@@ -51,11 +291,19 @@ def execute_run(run_id: int) -> str:
             run.status = "completed"
             run.finished_at = _now()
             db.commit()
+            _finish_stage(db, current_stage, "completed", {"reviews": len(rows)})
+            emitter.emit(
+                "run.completed",
+                {"reviews": len(rows), "authenticity_score": analysis.get("authenticity_score")},
+            )
             return "completed"
         except Exception as exc:
+            logger.warning("run_failed", run_id=run.id, error=str(exc))
+            if current_stage is not None and current_stage.status == "running":
+                _finish_stage(db, current_stage, "failed", {}, str(exc))
             run.status = "failed"
             run.stats = {"error": str(exc)}
             run.finished_at = _now()
             db.commit()
-            logger.warning("run_failed", run_id=run_id, error=str(exc))
+            emitter.emit("run.failed", {"error": str(exc)})
             return "failed"

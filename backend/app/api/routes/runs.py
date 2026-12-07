@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Header
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Header, Request
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from app.core.problems import problem
-from app.db.models import ApiIdempotency, Run, Title
+from app.db.models import ApiIdempotency, Run, RunEvent, Title
 from app.db.session import SessionLocal
 from app.schemas import CreateRunRequest
+from app.services.run_execution import TERMINAL_RUN_STATUSES
 from app.services.title_resolution import resolve_input
 from app.tasks.celery_app import process_v2_run
 
@@ -124,6 +126,55 @@ async def create_run(
 
     process_v2_run.delay(run_id)
     return JSONResponse(status_code=201, content=response_body)
+
+
+@router.get("/{run_id}/events")
+async def run_events(run_id: int, request: Request):
+    """SSE stream of run events, resumable via Last-Event-ID (P1-05).
+
+    Events are read from the run_events table (source of truth), so
+    replay works after the fact and across restarts — not only live.
+    """
+    with SessionLocal() as db:
+        if db.get(Run, run_id) is None:
+            return problem(404, "RUN_NOT_FOUND", f"No run with id {run_id}.", instance=f"/api/v1/runs/{run_id}")
+
+    last = 0
+    header = request.headers.get("Last-Event-ID")
+    if header:
+        try:
+            last = int(header)
+        except ValueError:
+            last = 0
+
+    async def generate():
+        nonlocal last
+        while True:
+            with SessionLocal() as db:
+                events = (
+                    db.query(RunEvent)
+                    .filter(RunEvent.run_id == run_id, RunEvent.seq > last)
+                    .order_by(RunEvent.seq)
+                    .limit(500)
+                    .all()
+                )
+                run = db.get(Run, run_id)
+                terminal = run is None or run.status in TERMINAL_RUN_STATUSES
+                pending = [(e.seq, e.type, e.payload) for e in events]
+            for seq, event_type, payload in pending:
+                yield f"id: {seq}\nevent: {event_type}\ndata: {json.dumps(payload or {})}\n\n"
+                last = seq
+            if terminal and not pending:
+                break
+            if await request.is_disconnected():
+                break
+            await asyncio.sleep(0.5)
+
+    return StreamingResponse(
+        generate(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.get("/{run_id}")
