@@ -38,7 +38,7 @@ class _Good:
     platform = "tmdb"
 
     async def fetch_reviews(self, query):
-        return [NormalizedReview(platform=self.platform, text="An ordinary review with enough words in it.")]
+        return [NormalizedReview(platform=self.platform, text="An ordinary review with enough words in it.", source_url="https://example.com/stub")]
 
 
 class _Broken:

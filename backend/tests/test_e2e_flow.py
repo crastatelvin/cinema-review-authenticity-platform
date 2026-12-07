@@ -48,9 +48,9 @@ class _StubTmdb:
 
     async def fetch_reviews(self, query):
         return [
-            NormalizedReview(platform="tmdb", text="boring waste awful blockbuster of the year must watch show", rating=10.0, author="Fan1"),
-            NormalizedReview(platform="tmdb", text="A patient drama with honest performances throughout the runtime", author="Critic2"),
-            NormalizedReview(platform="tmdb", text="A patient drama with honest performances throughout the runtime", author="Critic3"),
+            NormalizedReview(platform="tmdb", text="boring waste awful blockbuster of the year must watch show", rating=10.0, author="Fan1", source_url="https://example.com/stub"),
+            NormalizedReview(platform="tmdb", text="A patient drama with honest performances throughout the runtime", author="Critic2", source_url="https://example.com/stub"),
+            NormalizedReview(platform="tmdb", text="A patient drama with honest performances throughout the runtime", author="Critic3", source_url="https://example.com/stub"),
         ]
 
 

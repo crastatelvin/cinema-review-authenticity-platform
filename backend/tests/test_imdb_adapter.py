@@ -62,7 +62,7 @@ def test_licensed_mode_delegates_to_permitted_fetch(monkeypatch):
 
     async def fake_parent_fetch(self, query):
         calls.append(query)
-        return [NormalizedReview(platform="imdb", text="Licensed path review text for testing purposes.")]
+        return [NormalizedReview(platform="imdb", text="Licensed path review text for testing purposes.", source_url="https://example.com/stub")]
 
     monkeypatch.setattr(ScrapedSource, "fetch_reviews", fake_parent_fetch)
     source = IMDBSource()
@@ -79,7 +79,7 @@ class _Good:
     platform = "tmdb"
 
     async def fetch_reviews(self, query):
-        return [NormalizedReview(platform="tmdb", text="An ordinary review with enough words in it.")]
+        return [NormalizedReview(platform="tmdb", text="An ordinary review with enough words in it.", source_url="https://example.com/stub")]
 
 
 def test_executor_surfaces_imdb_coverage_note(factory, monkeypatch, tmp_path):

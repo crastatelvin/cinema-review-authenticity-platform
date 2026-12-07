@@ -65,9 +65,9 @@ class _StubSource:
 
     async def fetch_reviews(self, query):
         return [
-            NormalizedReview(platform="tmdb", text=DUP_TEXT, author="Alice"),
-            NormalizedReview(platform="tmdb", text=DUP_TEXT, author="Bob"),
-            NormalizedReview(platform="tmdb", text=TEMPLATE_TEXT, rating=10.0, author="Carol"),
+            NormalizedReview(platform="tmdb", text=DUP_TEXT, author="Alice", source_url="https://example.com/stub"),
+            NormalizedReview(platform="tmdb", text=DUP_TEXT, author="Bob", source_url="https://example.com/stub"),
+            NormalizedReview(platform="tmdb", text=TEMPLATE_TEXT, rating=10.0, author="Carol", source_url="https://example.com/stub"),
         ]
 
 
