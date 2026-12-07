@@ -154,6 +154,19 @@ def generate(count: int = 2000, seed: int = SEED) -> list[dict]:
         row["label"] = "pre_release_burst"
         rows.append(stamp(row, rng.uniform(-6, 1)))
 
+    # Title keys for leakage-safe splits (P2-16): campaigns target one
+    # film; organic reviews spread across a small filmography.
+    titles = [
+        "jawan", "animal", "12thfail", "kalki2898ad", "leo", "jailer",
+        "pathaan", "dunki", "salaar", "gunturkaaram",
+    ]
+    campaign_titles = iter(rng.choice(titles) for _ in range(len(rows)))
+    current_campaign_title = rng.choice(titles)
+    for idx, row in enumerate(rows):
+        if row["label"] == "duplicate_campaign" and idx % 4 == 0:
+            current_campaign_title = rng.choice(titles)
+        row["title_key"] = current_campaign_title if row["label"] == "duplicate_campaign" else rng.choice(titles)
+
     rng.shuffle(rows)
     return rows
 
