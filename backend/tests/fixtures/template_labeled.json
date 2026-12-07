@@ -1,0 +1,22 @@
+[
+  {"text": "Blockbuster of the year! Must watch, goosebumps guaranteed from the first scene itself", "label": "template"},
+  {"text": "Full paisa vasool picture bhai, maza aa gaya ekdum", "label": "template"},
+  {"text": "यह फिल्म पैसा वसूल है, ज़रूर देखें परिवार के साथ", "label": "template"},
+  {"text": "Careers best performance by the lead, outstanding performance throughout the film", "label": "template"},
+  {"text": "Housefull show on day one, book your tickets now before it sells out completely", "label": "template"},
+  {"text": "Ek number film hai yaar, interval block is just mind blowing stuff", "label": "template"},
+  {"text": "The direction is patient and the second half slows down considerably during the subplot", "label": "organic"},
+  {"text": "I went in with low expectations and was pleasantly surprised by the honest climax", "label": "organic"},
+  {"text": "A must-watch for fans of slow cinema, provided you enjoy long quiet stretches", "label": "organic"},
+  {"text": "Performances are earnest though the writing occasionally repeats itself in the middle", "label": "organic"},
+  {"text": "Cinematography during the night chase remains the most memorable part for me", "label": "organic"},
+  {"text": "सीन दर सीन कहानी धीरे धीरे खुलती है और अंत तक पहुंचती है", "label": "organic"},
+  {"text": "Story slow hai lekin climax emotional hai, acting achhi lagi mujhe kaafi", "label": "organic"},
+  {"text": "Best film of the decade hands down, best movie ever made in India honestly", "label": "template"},
+  {"text": "Worth every rupee spent, do not miss it in theatres this weekend itself", "label": "template"},
+  {"text": "शानदार फिल्म है, सुपरहिट कथानक के साथ शानदार प्रदर्शन", "label": "template"},
+  {"text": "The stunt choreography felt weighty and real, especially the warehouse fight sequence", "label": "organic"},
+  {"text": "Technical brilliance on display, a visual spectacle from start to finish of the runtime", "label": "template"},
+  {"text": "I found the songs interruptive although the lead pair chemistry genuinely works", "label": "organic"},
+  {"text": "Seetiyan baj gayi theatre mein, taaliyan ruki nahi interval block par", "label": "template"}
+]

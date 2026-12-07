@@ -1303,7 +1303,7 @@ Rules: no task starts before its blockers are `[x]`; parallel-safe work is limit
 - [x] **P1-13** TOI / Koimoi / Bollywood Hungama adapters with fixtures and timestamps. Accept: each parses ≥ 10 reviews from saved pages.
 - [x] **P1-14** Per-review signal computation and persistence (`review_signals`, `review_flags`). Accept: every stored review has at least S1–S3.
 - [x] **P1-15** Per-review risk with coverage-aware weights (missing ≠ 0). Accept: unit tests prove renormalization.
-- [ ] **P1-16** S3 template library v1 for Indian PR phrases (EN/Hinglish/Devanagari). Accept: ≥ 60 phrases; precision checked on a labeled sample.
+- [x] **P1-16** S3 template library v1 for Indian PR phrases (EN/Hinglish/Devanagari). Accept: ≥ 60 phrases; precision checked on a labeled sample.
 - [ ] **P1-17** S4 temporal v1: pre-release share, burst z-score, release-relative histogram. Accept: detects a synthetic burst fixture.
 - [ ] **P1-18** S5 mismatch v1: normalized rating scale + language-aware sentiment stub (interim lexicon per language). Accept: "10/10 bakwas" flagged.
 - [ ] **P1-19** S8 divergence as signal; remove the score penalty. Accept: divergence no longer lowers the score directly.
@@ -1546,7 +1546,7 @@ Verified on 2026-12-07 with `python3 scripts/verify_plan.py`.
 | Section numbering | Regex over `## N.` and `### N.M` headings | 0–22 contiguous, no duplicates |
 | Task IDs | Extract `**P*-**`, compare per phase | 114 tasks, no duplicates, no gaps |
 | Task distribution | Count per phase | P0 18 · P1 45 · P2 19 · P3 20 · P4 12 |
-| Checkboxes | One open/done box per task ID | 114/114 (33 done, 81 open) |
+| Checkboxes | One open/done box per task ID | 114/114 (34 done, 80 open) |
 | Acceptance clauses | Every task line contains `Accept:` | 114/114 |
 | Required topics | Keyword groups for 22 non-functional areas | All present |
 | Phase sections | Checklist section exists for P0–P4 | All present |
