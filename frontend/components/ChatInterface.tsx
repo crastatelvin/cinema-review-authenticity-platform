@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
-const API_KEY = process.env.NEXT_PUBLIC_API_KEY ?? "dev-key";
+// Server-side proxy; see lib/api.ts (P0-08). No keys in the client bundle.
+const API_BASE = "/api/backend";
 
 export default function ChatInterface() {
   const [message, setMessage] = useState("");
@@ -16,7 +16,7 @@ export default function ChatInterface() {
     setLoading(true);
     const res = await fetch(`${API_BASE}/api/chat`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-api-key": API_KEY },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message, job_id: jobId ? Number(jobId) : undefined })
     });
     if (!res.body) {
