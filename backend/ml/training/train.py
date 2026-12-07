@@ -98,20 +98,35 @@ def train_and_evaluate(records: list[dict], config: dict | None = None) -> dict:
         m["ece"] = expected_calibration_error([r["label"] for r in split], list(probs))
         return m
 
+    # Temperature calibration on the valid split (P2-04).
+    from ml.training.calibrate import apply_temperature, fit_temperature, reliability_bins
+
+    valid_probs = list(model.predict_proba([r["text"] for r in valid])[:, 1])
+    temperature = fit_temperature([r["label"] for r in valid], valid_probs)
+    test_probs = list(model.predict_proba([r["text"] for r in test])[:, 1])
+    test_labels = [r["label"] for r in test]
+    calibrated = [apply_temperature(p, temperature) for p in test_probs]
+    test_metrics = evaluate(test)
+    test_metrics["ece_calibrated"] = expected_calibration_error(test_labels, calibrated)
+    test_metrics["reliability"] = reliability_bins(test_labels, calibrated)
+
     _frozen, data_hash = freeze_golden_set(records)
     return {
         "model": model,
         "config": config,
         "config_hash": _config_hash(config),
         "data_hash": data_hash,
+        "temperature": temperature,
         "splits": {"train": len(train), "valid": len(valid), "test": len(test)},
-        "metrics": {"valid": evaluate(valid), "test": evaluate(test)},
+        "metrics": {"valid": evaluate(valid), "test": test_metrics},
     }
 
 
-def save_artifact(result: dict, out_path: str | Path, temperature: float = 1.0) -> dict:
+def save_artifact(result: dict, out_path: str | Path, temperature: float | None = None) -> dict:
     import joblib
 
+    if temperature is None:
+        temperature = result.get("temperature", 1.0)
     bundle = {
         "pipeline": result["model"],
         "temperature": temperature,
