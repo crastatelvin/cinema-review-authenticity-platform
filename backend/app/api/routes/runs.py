@@ -468,6 +468,72 @@ def list_run_reviews(
         }
 
 
+@router.get("/{run_id}/export")
+def export_run_reviews(run_id: int, format: str = "csv"):
+    """Export run reviews with signals/flags as CSV (P1-26).
+
+    Columns: review_id, platform, language, script, rating, verified,
+    posted_at, risk, band, S1..S5 values, flag codes. Parquet/PDF
+    formats land in P3-07.
+    """
+    import csv
+    import io
+
+    if format != "csv":
+        return problem(400, "UNSUPPORTED_FORMAT", f"Format {format!r} is not available yet; use csv.", instance=f"/api/v1/runs/{run_id}/export")
+    with SessionLocal() as db:
+        if db.get(Run, run_id) is None:
+            return problem(404, "RUN_NOT_FOUND", f"No run with id {run_id}.", instance=f"/api/v1/runs/{run_id}/export")
+        reviews = db.query(Review).filter(Review.run_id == run_id).order_by(Review.id).all()
+        ids = [r.id for r in reviews]
+        risks = _review_risks(db, ids)
+        signals_by_review: dict[int, dict[str, float]] = {}
+        if ids:
+            for review_id, signal, value in (
+                db.query(ReviewSignal.review_id, ReviewSignal.signal, ReviewSignal.value)
+                .filter(ReviewSignal.review_id.in_(ids))
+                .all()
+            ):
+                signals_by_review.setdefault(review_id, {})[signal] = value
+        flags_by_review: dict[int, list[str]] = {}
+        if ids:
+            for review_id, code in (
+                db.query(ReviewFlag.review_id, ReviewFlag.code).filter(ReviewFlag.review_id.in_(ids)).all()
+            ):
+                flags_by_review.setdefault(review_id, []).append(code)
+
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(
+        ["review_id", "platform", "language", "script", "rating", "verified", "posted_at", "risk", "band", "S1", "S2", "S3", "S4", "S5", "flags"]
+    )
+    for review in reviews:
+        risk = risks.get(review.id)
+        signals = signals_by_review.get(review.id, {})
+        writer.writerow(
+            [
+                review.id,
+                review.platform.value if hasattr(review.platform, "value") else str(review.platform),
+                review.language,
+                review.script or "",
+                review.rating if review.rating is not None else "",
+                "" if review.verified is None else str(review.verified).lower(),
+                review.posted_at.isoformat() if review.posted_at else "",
+                round(risk, 2) if risk is not None else "",
+                band_for(risk) if risk is not None else "",
+                *[signals.get(code, "") for code in ("S1", "S2", "S3", "S4", "S5")],
+                ";".join(flags_by_review.get(review.id, [])),
+            ]
+        )
+    from fastapi.responses import Response
+
+    return Response(
+        content=buffer.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="run-{run_id}-reviews.csv"'},
+    )
+
+
 @router.get("/{run_id}/reviews/{review_id}")
 def get_run_review(run_id: int, review_id: int):
     with SessionLocal() as db:
