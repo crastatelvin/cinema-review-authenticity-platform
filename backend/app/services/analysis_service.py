@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime
+from datetime import datetime, timezone
 
 import structlog
 
@@ -167,7 +167,7 @@ def run_job(job_id: int):
             if provider_ratings:
                 analysis["provider_ratings"] = provider_ratings
 
-            movie = Movie(title=job.query, created_at=datetime.utcnow())
+            movie = Movie(title=job.query, created_at=datetime.now(timezone.utc))
             db.add(movie)
             db.flush()
 
@@ -203,10 +203,10 @@ def run_job(job_id: int):
 
             job.status = JobStatus.completed
             job.result = analysis
-            job.updated_at = datetime.utcnow()
+            job.updated_at = datetime.now(timezone.utc)
             db.commit()
         except Exception as exc:
             job.status = JobStatus.failed
             job.error_message = str(exc)
-            job.updated_at = datetime.utcnow()
+            job.updated_at = datetime.now(timezone.utc)
             db.commit()
