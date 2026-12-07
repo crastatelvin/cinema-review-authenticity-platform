@@ -14,7 +14,7 @@ import re
 from app.ml.sentiment import sentiment_score as _english_sentiment
 
 _HINGLISH_POSITIVE = {
-    "mast", "zabardast", "shandar", "badhiya", "accha", "kamaal",
+    "mast", "zabardast", "shandar", "badhiya", "accha", "achhe", "kamaal",
     "dhamaal", "bhaukaal", "ekdum", "best", "superhit", "blockbuster",
 }
 _HINGLISH_NEGATIVE = {

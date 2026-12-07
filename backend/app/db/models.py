@@ -328,6 +328,21 @@ class RunScore(Base):
     is_current: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+class Annotation(Base):
+    """Human ground-truth label for one review (P2-01)."""
+
+    __tablename__ = "annotations"
+    __table_args__ = (UniqueConstraint("review_id", "annotator_id", name="uq_annotations_review_annotator"),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    review_id: Mapped[int] = mapped_column(ForeignKey("reviews.id"), index=True)
+    annotator_id: Mapped[str] = mapped_column(String(128), index=True)
+    label: Mapped[str] = mapped_column(String(32), index=True)  # organic | deceptive | uncertain
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    guideline_version: Mapped[str] = mapped_column(String(32), default="v1")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
 class ApiIdempotency(Base):
     """Replay-safe writes (plan §6.5): (org_id=0 until orgs land in P3)."""
 

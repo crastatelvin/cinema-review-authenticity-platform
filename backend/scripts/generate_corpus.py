@@ -19,23 +19,25 @@ from pathlib import Path
 SEED = 42
 
 ASPECTS = ["screenplay", "background score", "interval sequence", "climax", "cinematography", "editing", "dialogue", "action design"]
-POSITIVE_EN = ["landed beautifully", "kept me hooked throughout", "felt genuinely earned", "was staged with real flair", "quietly impressed me"]
+POSITIVE_EN = ["was an absolutely great achievement", "kept me hooked and I loved it", "felt like a genuine masterpiece", "was staged with excellent flair", "quietly impressed me, truly amazing work"]
 NEGATIVE_EN = ["dragged badly", "felt half-baked", "tested my patience", "never quite worked for me", "was the weakest part"]
 
 ORGANIC_EN = [
     "The {aspect} really {opinion} and the film works best in its quieter stretches",
     "I went in with modest hopes and the {aspect} ended up being the highlight for me",
-    "While the {aspect} occasionally {opinion_neg}, the performances hold everything together",
+    "While the {aspect} occasionally repeats itself, the performances hold everything together",
     "A mostly satisfying watch where the {aspect} stands out despite a familiar template",
     "The second half improves once the {aspect} finally finds its rhythm and focus",
 ]
 ORGANIC_HINGLISH = [
     "Movie ka {aspect_en} bahut hi solid hai, interval block to kamaal tha bilkul",
-    "Pehla half thoda slow hai lekin climax mein maza aa gaya sach mein",
+    "Pehla half thoda slow hai lekin climax ka emotional payout sach mein kaam kar gaya",
     "Acting sabki badhiya hai, story thodi predictable hai bas yahi kami lagi",
     "Ek baar dekhne layak hai, gaane aur bgm kaafi achhe lage mujhe personally",
     "Direction mein kuch fresh moments hai, kuch scenes thode lambe lage bas",
 ]
+THEATRES = ["the old single screen near my hostel", "a sleepy weekday morning show", "the new multiplex in town", "a packed Saturday evening crowd", "the quiet theatre near my office"]
+DAYS = ["last Friday", "on sunday afternoon", "during the long weekend", "on my day off", "after a very long week"]
 TEMPLATE_OPENERS = [
     "Blockbuster of the year! Must watch",
     "Full paisa vasool picture",
@@ -67,16 +69,19 @@ MISMATCH_POSITIVE = [
 
 
 def _organic(rng: random.Random) -> dict:
+    # Combinatorial slots (theatre/day) keep accidental exact collisions
+    # negligible — duplicates must come from the duplicate_campaign class only.
+    suffix = f" — watched it at {rng.choice(THEATRES)} {rng.choice(DAYS)}"
     if rng.random() < 0.55:
         text = rng.choice(ORGANIC_EN).format(
             aspect=rng.choice(ASPECTS),
             opinion=rng.choice(POSITIVE_EN),
             opinion_neg=rng.choice(NEGATIVE_EN),
-        )
+        ) + suffix
         language = "en"
         rating = rng.choice([6, 7, 7, 8, 8, 9])
     else:
-        text = rng.choice(ORGANIC_HINGLISH).replace("{aspect_en}", rng.choice(ASPECTS))
+        text = rng.choice(ORGANIC_HINGLISH).replace("{aspect_en}", rng.choice(ASPECTS)) + suffix
         language = "hinglish"
         rating = rng.choice([6, 7, 8, 8, 9])
     return {"text": text, "rating": float(rating), "language": language, "label": "organic"}
@@ -110,10 +115,22 @@ def generate(count: int = 2000, seed: int = SEED) -> list[dict]:
         row["posted_offset_hours"] = round(offset_hours, 2)
         return row
 
-    # Organic bulk spread over the week after release.
+    # Organic bulk spread over the week after release. Organic texts are
+    # kept unique by construction — accidental collisions would teach the
+    # duplicate signal the wrong lesson.
+    seen_organic_texts: set[str] = set()
+
+    def unique_organic() -> dict:
+        for _attempt in range(50):
+            row = _organic(rng)
+            if row["text"] not in seen_organic_texts:
+                seen_organic_texts.add(row["text"])
+                return row
+        return row
+
     n_organic = int(count * 0.50)
     for _ in range(n_organic):
-        rows.append(stamp(_organic(rng), rng.uniform(0, 168)))
+        rows.append(stamp(unique_organic(), rng.uniform(0, 168)))
     # Template spam in the first days.
     for _ in range(int(count * 0.20)):
         rows.append(stamp(_template(rng), rng.uniform(0, 72)))
@@ -133,7 +150,7 @@ def generate(count: int = 2000, seed: int = SEED) -> list[dict]:
     # Pre-release burst: clustered offsets just before/after release.
     remaining = count - len(rows)
     for _ in range(remaining):
-        row = _organic(rng)
+        row = unique_organic()
         row["label"] = "pre_release_burst"
         rows.append(stamp(row, rng.uniform(-6, 1)))
 

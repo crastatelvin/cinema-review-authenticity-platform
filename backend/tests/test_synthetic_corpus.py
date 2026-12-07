@@ -73,7 +73,9 @@ def test_generator_is_deterministic():
 
 def test_engine_behavior_by_label():
     rows = _load(CORPUS)
-    sample = rows[::4]  # deterministic 500-row slice
+    # Full corpus: duplicate campaigns only co-occur when all copies are
+    # present (a subsample slice splits them apart and understates S2).
+    sample = rows
     results = compute_signals(_engine_rows(sample))
 
     def signal_value(signals, code):
