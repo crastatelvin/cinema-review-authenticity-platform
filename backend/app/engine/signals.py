@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 
 from app.engine.sentiment_v1 import sentiment_v1
 from app.engine.templates import ALL_PHRASES
+from app.engine.transliteration import canonical_form
 from app.ml.fake_detector import predict_fake_probability
 
 MODEL_VERSION_INTERIM = "interim-v1"
@@ -101,6 +102,8 @@ def compute_signals(
     """
     normalized_texts = [" ".join((r.get("text") or "").lower().split()) for r in rows]
     text_counts = Counter(normalized_texts)
+    canonical_texts = [canonical_form(r.get("text") or "") for r in rows]
+    canonical_counts = Counter(canonical_texts)
     max_cosines = _max_cosines(embedding_vectors) if embedding_vectors else [None] * len(rows)
 
     results: list[tuple[list[SignalResult], list[FlagResult]]] = []
@@ -118,24 +121,49 @@ def compute_signals(
         if fake_probability >= 0.8:
             flags.append(FlagResult("deceptive_probability_high", "high", fake_probability, {"value": fake_probability}))
 
-        # S2 — duplicate membership: exact text, or embedding near-duplicate (P1-35)
+        # S2 — duplicate membership: exact text, embedding near-duplicate
+        # (P1-35), or cross-script transliteration match (P1-43).
         dup_count = text_counts[normalized]
+        canonical_count = canonical_counts[canonical_texts[index]]
+        translit_dup = canonical_count > 1 and dup_count == 1
         max_cosine = max_cosines[index] if index < len(max_cosines) else None
         vector_dup = max_cosine is not None and max_cosine >= 0.92
         s2_evidence: dict = {"exact_duplicate_count": dup_count}
         if max_cosine is not None:
             s2_evidence["max_cosine"] = round(max_cosine, 4)
-        s2_evidence["method"] = "exact+embedding" if (dup_count > 1 and vector_dup) else (
-            "exact" if dup_count > 1 else ("embedding" if vector_dup else "none")
-        )
+        if translit_dup:
+            s2_evidence["canonical_duplicate_count"] = canonical_count
+        methods = []
+        if dup_count > 1:
+            methods.append("exact")
+        if vector_dup:
+            methods.append("embedding")
+        if translit_dup:
+            methods.append("transliteration")
+        s2_evidence["method"] = "+".join(methods) if methods else "none"
         signals.append(
-            SignalResult("S2", 1.0 if (dup_count > 1 or vector_dup) else 0.0, 1.0, s2_evidence, MODEL_VERSION_INTERIM)
+            SignalResult(
+                "S2",
+                1.0 if (dup_count > 1 or vector_dup or translit_dup) else 0.0,
+                1.0,
+                s2_evidence,
+                MODEL_VERSION_INTERIM,
+            )
         )
         if dup_count > 1:
             flags.append(FlagResult("exact_duplicate", "medium", 1.0, {"exact_duplicate_count": dup_count}))
         elif vector_dup:
             flags.append(
                 FlagResult("near_duplicate", "medium", round(max_cosine, 4), {"max_cosine": round(max_cosine, 4)})
+            )
+        elif translit_dup:
+            flags.append(
+                FlagResult(
+                    "cross_script_duplicate",
+                    "medium",
+                    1.0,
+                    {"canonical_duplicate_count": canonical_count, "method": "transliteration"},
+                )
             )
 
         # S3 — template / PR phrase reuse
