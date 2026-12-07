@@ -24,8 +24,20 @@ import redis
 import structlog
 
 from app.core.config import settings
-from app.db.models import Run, RunEvent, RunStage, Title
+from app.db.models import (
+    Movie,
+    Platform,
+    Review,
+    ReviewFlag,
+    ReviewSignal,
+    Run,
+    RunEvent,
+    RunStage,
+    Title,
+    TitleRelease,
+)
 from app.db.session import SessionLocal
+from app.engine.signals import compute_signals, content_hash_for, identity_key_for
 from app.ml.duplicate import duplicate_fraction
 from app.services.normalization import normalize_row
 from app.services.analysis_service import (
@@ -196,6 +208,114 @@ async def _fetch_enabled_sources(query: str, keys: list[str]):
     return sources, merged
 
 
+def _persist_reviews(db, run: Run, rows: list[dict]) -> dict:
+    """Insert v2 reviews + signals + flags for this run (P1-14).
+
+    A legacy ``movies`` mirror row is written because reviews.movie_id
+    is still NOT NULL until the v1 tables retire; v2 linkage is via
+    reviews.run_id -> runs.title_id.
+    """
+    from datetime import datetime as _dt
+    from datetime import time as _time
+    from datetime import timezone as _tz
+
+    # Release-relative timing against the earliest known release (P1-34
+    # supplies the full per-market calendar; earliest overall is the
+    # conservative basis until then).
+    earliest_release = None
+    release_basis = None
+    if run.title_id:
+        release = (
+            db.query(TitleRelease)
+            .filter(TitleRelease.title_id == run.title_id)
+            .order_by(TitleRelease.release_date)
+            .first()
+        )
+        if release is not None:
+            earliest_release = _dt.combine(release.release_date, _time.min, tzinfo=_tz.utc)
+            release_basis = f"release:{release.region}:{release.kind}:{release.release_date.isoformat()}"
+
+    for row in rows:
+        posted_at = row.get("posted_at")
+        if (
+            earliest_release is not None
+            and posted_at is not None
+            and row.get("timestamp_precision") in {"exact", "day"}
+        ):
+            aware = posted_at if posted_at.tzinfo else posted_at.replace(tzinfo=_tz.utc)
+            row["release_relative_hours"] = (aware - earliest_release).total_seconds() / 3600
+            row["release_basis"] = release_basis
+
+    signal_results = compute_signals(rows)
+    now = _now()
+    movie = Movie(title=run.input_value)
+    db.add(movie)
+    db.flush()
+
+    signal_count = 0
+    flag_count = 0
+    for row, (signals, flags) in zip(rows, signal_results):
+        content_hash = content_hash_for(row)
+        try:
+            platform = Platform(row.get("platform") or "generic_web")
+        except ValueError:
+            logger.warning("unknown_platform_mapped_generic", platform=row.get("platform"))
+            platform = Platform.generic_web
+        s1_value = next((s.value for s in signals if s.signal == "S1"), None)
+        review = Review(
+            movie_id=movie.id,
+            run_id=run.id,
+            platform=platform,
+            source_url=row.get("source_url"),
+            author=None,  # v2: hashed only
+            author_hash=row.get("author_hash"),
+            language=row.get("language") or "en",
+            script=row.get("script"),
+            rating=row.get("rating"),
+            rating_scale=row.get("rating_scale"),
+            verified=row.get("verified"),
+            text=row.get("text") or "",
+            posted_at=row.get("posted_at"),
+            timestamp_precision=row.get("timestamp_precision"),
+            fake_probability=s1_value,
+            content_hash=content_hash,
+            identity_key=identity_key_for(row, content_hash),
+            first_seen_at=now,
+            last_seen_at=now,
+            is_deleted=False,
+            release_relative_hours=row.get("release_relative_hours"),
+            release_basis=row.get("release_basis"),
+        )
+        db.add(review)
+        db.flush()
+        for signal in signals:
+            db.add(
+                ReviewSignal(
+                    review_id=review.id,
+                    signal=signal.signal,
+                    value=signal.value,
+                    confidence=signal.confidence,
+                    available=True,
+                    evidence=signal.evidence,
+                    model_version=signal.model_version,
+                )
+            )
+            signal_count += 1
+        for flag in flags:
+            db.add(
+                ReviewFlag(
+                    review_id=review.id,
+                    code=flag.code,
+                    severity=flag.severity,
+                    weight=flag.weight,
+                    evidence=flag.evidence,
+                )
+            )
+            flag_count += 1
+    db.commit()
+    return {"reviews_persisted": len(rows), "signals": signal_count, "flags": flag_count}
+
+
 def execute_run(run_id: int) -> str:
     with SessionLocal() as db:
         run = db.get(Run, run_id)
@@ -321,22 +441,24 @@ def execute_run(run_id: int) -> str:
             current_stage = _start_stage(db, run.id, "explain")
             _finish_stage(db, current_stage, "completed", {"has_summary": bool(analysis.get("summary"))})
 
-            # --- persist ---
+            # --- persist (P1-14: reviews + per-review signals/flags) ---
             current_stage = _start_stage(db, run.id, "persist")
             coverage = compute_coverage(
                 plan.keys(), succeeded_keys, source_failures, skipped + adapter_skipped, len(rows)
             )
+            persisted = _persist_reviews(db, run, rows)
             run.stats = {
                 "reviews": len(rows),
                 "authenticity_score": analysis.get("authenticity_score"),
                 "source_failures": source_failures,
                 "coverage": coverage,
+                "persisted": persisted,
                 **({"provider_ratings": provider_ratings} if provider_ratings else {}),
             }
             run.status = "completed"
             run.finished_at = _now()
             db.commit()
-            _finish_stage(db, current_stage, "completed", {"reviews": len(rows)})
+            _finish_stage(db, current_stage, "completed", {"reviews": len(rows), **persisted})
             emitter.emit(
                 "run.completed",
                 {
