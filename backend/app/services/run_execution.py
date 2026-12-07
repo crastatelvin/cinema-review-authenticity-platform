@@ -21,6 +21,8 @@ import json
 import threading
 from datetime import datetime, timezone
 
+import httpx
+
 import redis
 import structlog
 
@@ -189,6 +191,19 @@ def _source_class(key: str):
         "letterboxd": LetterboxdSource,
         "generic_web": GenericReviewPageSource,
     }.get(key)
+
+
+def classify_fetch_error(result: BaseException) -> str:
+    """Map a fetch exception to the §11.4 status taxonomy (P1-29)."""
+    if isinstance(result, httpx.HTTPStatusError):
+        code = result.response.status_code if result.response is not None else None
+        if code in (401, 403):
+            return "blocked"
+        if code == 429:
+            return "rate_limited"
+    if isinstance(result, (asyncio.TimeoutError, TimeoutError)):
+        return "failed"
+    return "failed"
 
 
 def _run_sync(coro):
@@ -399,7 +414,15 @@ def execute_run(run_id: int) -> str:
                 platform=detect_platform(run.input_value) if run.input_type == "url" else None,
             )
             plan = plan_sources(resolution, candidate)
-            skipped = [{"key": s.key, "reason": s.reason} for s in plan.sources if not s.enabled]
+            skipped = [
+                {
+                    "key": s.key,
+                    "reason": s.reason,
+                    "status": "not_authorized" if s.mode in {"partner", "corpus"} else "skipped",
+                }
+                for s in plan.sources
+                if not s.enabled
+            ]
             _finish_stage(db, current_stage, "completed", {"planned": plan.keys(), "skipped": skipped})
             emitter.emit("stage", {"stage": "plan", "status": "completed", "planned": plan.keys()})
 
@@ -423,8 +446,9 @@ def execute_run(run_id: int) -> str:
                     provider_ratings[key] = ratings
                 if isinstance(result, BaseException):
                     error = f"{type(result).__name__}: {result}"
-                    _finish_stage(db, stage_row, "failed", {}, error)
-                    source_failures.append({"platform": key, "error": error})
+                    status = classify_fetch_error(result)
+                    _finish_stage(db, stage_row, status, {}, error)
+                    source_failures.append({"platform": key, "error": error, "status": status})
                     continue
                 coverage_note = getattr(instance, "coverage_note", None)
                 if coverage_note and not result:

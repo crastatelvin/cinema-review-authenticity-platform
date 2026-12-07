@@ -100,6 +100,39 @@ def test_failed_coverage_when_no_reviews(wired, monkeypatch):
     assert coverage["reviews"] == 0
 
 
+def test_blocked_source_gets_blocked_status(wired, monkeypatch):
+    import httpx
+
+    from app.db.models import RunStage
+
+    class _Forbidden:
+        platform = "reddit"
+
+        async def fetch_reviews(self, query):
+            request = httpx.Request("GET", "https://www.reddit.com/")
+            response = httpx.Response(403, request=request)
+            raise httpx.HTTPStatusError("403 Forbidden", request=request, response=response)
+
+    monkeypatch.setattr(
+        run_execution, "_source_class", lambda key: {"tmdb": _Good, "reddit": _Forbidden}.get(key)
+    )
+    run_id = _seed(wired, "hi")
+    assert run_execution.execute_run(run_id) == "completed"
+    coverage = _coverage_of(wired, run_id)
+    failed = {f["platform"]: f for f in coverage["failed"]}
+    assert failed["reddit"]["status"] == "blocked"
+    # Partner/corpus sources surface as not_authorized in skipped.
+    skipped = {s["key"]: s for s in coverage["skipped"]}
+    assert skipped["bookmyshow"]["status"] == "not_authorized"
+    with wired() as db:
+        stage = (
+            db.query(RunStage)
+            .filter(RunStage.run_id == run_id, RunStage.source_key == "reddit")
+            .one()
+        )
+        assert stage.status == "blocked"
+
+
 def test_coverage_exposed_on_get_run(wired, monkeypatch):
     from app.api.routes import runs as runs_module
 
