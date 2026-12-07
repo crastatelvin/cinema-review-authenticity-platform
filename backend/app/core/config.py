@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     # Salt for author hashing (P1-07); set a strong unique value per
     # deployment — the default is a development placeholder only.
     author_hash_salt: str = "cineverity-dev-salt-change-me"
+    # HMAC key for opaque pagination cursors (P1-22).
+    cursor_signing_key: str = "cineverity-dev-cursor-key-change-me"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

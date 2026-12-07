@@ -3,16 +3,22 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
+import hmac
 import json
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Header, Request
+from fastapi import APIRouter, Header, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
+from sqlalchemy import String, and_, cast, case, exists, func, or_, select
 
+from app.core.config import settings
 from app.core.problems import problem
-from app.db.models import ApiIdempotency, Run, RunEvent, Title
+from app.db.models import ApiIdempotency, Review, ReviewFlag, ReviewSignal, Run, RunEvent, Title
 from app.db.session import SessionLocal
+from app.engine.aggregation import band_for
+from app.engine.scoring import PRIOR_WEIGHTS, score_review
 from app.schemas import CreateRunRequest
 from app.services.run_execution import TERMINAL_RUN_STATUSES
 from app.services.title_resolution import resolve_input
@@ -194,4 +200,306 @@ def get_run(run_id: int):
             "finished_at": run.finished_at.isoformat() if run.finished_at else None,
             "stats": run.stats,
             "coverage": (run.stats or {}).get("coverage"),
+        }
+
+
+# --- Review explorer (P1-22, contract §6.1/§6.4/§6.5) --------------------
+
+_FLAG_LABELS = {
+    "template_phrase": "PR template reuse",
+    "rating_text_mismatch": "Rating contradicts review text",
+    "exact_duplicate": "Exact duplicate text",
+    "pre_release_review": "Posted before release",
+    "deceptive_probability_high": "High deceptive-review probability",
+}
+
+
+def _encode_cursor(risk: float | None, review_id: int) -> str:
+    payload = json.dumps({"risk": risk, "id": review_id}, separators=(",", ":")).encode()
+    encoded = base64.urlsafe_b64encode(payload).decode().rstrip("=")
+    signature = hmac.new(
+        settings.cursor_signing_key.encode(), encoded.encode(), hashlib.sha256
+    ).hexdigest()[:16]
+    return f"{encoded}.{signature}"
+
+
+def _decode_cursor(cursor: str) -> tuple[float | None, int] | None:
+    try:
+        encoded, signature = cursor.split(".", 1)
+        expected = hmac.new(
+            settings.cursor_signing_key.encode(), encoded.encode(), hashlib.sha256
+        ).hexdigest()[:16]
+        if not hmac.compare_digest(signature, expected):
+            return None
+        padded = encoded + "=" * (-len(encoded) % 4)
+        data = json.loads(base64.urlsafe_b64decode(padded.encode()))
+        return data["risk"], int(data["id"])
+    except Exception:
+        return None
+
+
+def _review_risks(db, review_ids: list[int]) -> dict[int, float | None]:
+    if not review_ids:
+        return {}
+    rows = (
+        db.query(ReviewSignal.review_id, ReviewSignal.signal, ReviewSignal.value)
+        .filter(ReviewSignal.review_id.in_(review_ids))
+        .all()
+    )
+    by_review: dict[int, dict[str, float]] = {}
+    for review_id, signal, value in rows:
+        by_review.setdefault(review_id, {})[signal] = value
+    risks: dict[int, float | None] = {}
+    for review_id in review_ids:
+        scored = score_review(by_review.get(review_id, {}))
+        risks[review_id] = scored.risk_raw * 100 if scored.risk_raw is not None else None
+    return risks
+
+
+@router.get("/{run_id}/reviews")
+def list_run_reviews(
+    run_id: int,
+    request: Request,
+    platform: list[str] | None = Query(default=None),
+    lang: str | None = Query(default=None),
+    q: str | None = Query(default=None),
+    signal: str | None = Query(default=None),
+    min_risk: float | None = Query(default=None, ge=0, le=100),
+    max_risk: float | None = Query(default=None, ge=0, le=100),
+    limit: int = Query(default=50, ge=1, le=200),
+    cursor: str | None = Query(default=None),
+):
+    """Cursor-paginated review explorer (P1-22).
+
+    Risk is computed in SQL (weighted sum over review-level signals,
+    renormalized by available weight — same semantics as
+    engine.scoring.score_review), so sorting/cursoring happen in the
+    database instead of loading the whole run into Python.
+    """
+    with SessionLocal() as db:
+        if db.get(Run, run_id) is None:
+            return problem(404, "RUN_NOT_FOUND", f"No run with id {run_id}.", instance=f"/api/v1/runs/{run_id}")
+
+        weighted_sum = func.coalesce(
+            func.sum(
+                case(
+                    *[
+                        (ReviewSignal.signal == code, weight * ReviewSignal.value)
+                        for code, weight in PRIOR_WEIGHTS.items()
+                    ],
+                    else_=0,
+                )
+            ),
+            0,
+        ).label("weighted_sum")
+        available_weight = func.coalesce(
+            func.sum(
+                case(
+                    *[(ReviewSignal.signal == code, weight) for code, weight in PRIOR_WEIGHTS.items()],
+                    else_=0,
+                )
+            ),
+            0,
+        ).label("available_weight")
+
+        inner = (
+            select(
+                Review.id.label("review_id"),
+                Review.platform.label("platform"),
+                Review.language.label("language"),
+                Review.script.label("script"),
+                Review.rating.label("rating"),
+                Review.verified.label("verified"),
+                Review.posted_at.label("posted_at"),
+                Review.release_relative_hours.label("release_relative_hours"),
+                weighted_sum,
+                available_weight,
+            )
+            .outerjoin(
+                ReviewSignal,
+                and_(ReviewSignal.review_id == Review.id, ReviewSignal.available.is_(True)),
+            )
+            .where(Review.run_id == run_id)
+            .group_by(Review.id)
+        )
+        if platform:
+            inner = inner.where(cast(Review.platform, String).in_([p.lower() for p in platform]))
+        if lang:
+            inner = inner.where(Review.language == lang)
+        if q:
+            inner = inner.where(Review.text.ilike(f"%{q}%"))
+        if signal:
+            from sqlalchemy.orm import aliased
+
+            signal_filter = aliased(ReviewSignal)
+            inner = inner.where(
+                exists().where(
+                    (signal_filter.review_id == Review.id) & (signal_filter.signal == signal)
+                )
+            )
+        subq = inner.subquery()
+        risk_expr = (subq.c.weighted_sum / func.nullif(subq.c.available_weight, 0) * 100).label("risk")
+
+        conditioned = select(subq, risk_expr)
+        if min_risk is not None:
+            conditioned = conditioned.where(subq.c.available_weight > 0, risk_expr >= min_risk)
+        if max_risk is not None:
+            conditioned = conditioned.where(subq.c.available_weight > 0, risk_expr <= max_risk)
+
+        # Fast path: without risk bounds the total is a plain review
+        # count (no signal aggregation needed); §6.5 allows estimates.
+        if min_risk is None and max_risk is None:
+            count_query = db.query(func.count(Review.id)).filter(Review.run_id == run_id)
+            if platform:
+                count_query = count_query.filter(cast(Review.platform, String).in_([p.lower() for p in platform]))
+            if lang:
+                count_query = count_query.filter(Review.language == lang)
+            if q:
+                count_query = count_query.filter(Review.text.ilike(f"%{q}%"))
+            if signal:
+                from sqlalchemy.orm import aliased
+
+                sf = aliased(ReviewSignal)
+                count_query = count_query.join(sf, sf.review_id == Review.id).filter(sf.signal == signal)
+            total_estimate = count_query.scalar()
+        else:
+            total_estimate = db.execute(
+                select(func.count()).select_from(conditioned.subquery())
+            ).scalar_one()
+
+        cursor_risk: float | None = None
+        cursor_id: int | None = None
+        if cursor:
+            decoded = _decode_cursor(cursor)
+            if decoded is None:
+                return problem(400, "INVALID_CURSOR", "Cursor is malformed or its signature does not verify.", instance=f"/api/v1/runs/{run_id}/reviews")
+            cursor_risk, cursor_id = decoded
+            if cursor_risk is None:
+                conditioned = conditioned.where(
+                    subq.c.available_weight == 0, subq.c.review_id > cursor_id
+                )
+            else:
+                conditioned = conditioned.where(
+                    or_(
+                        and_(subq.c.available_weight > 0, risk_expr < cursor_risk),
+                        and_(
+                            subq.c.available_weight > 0,
+                            risk_expr == cursor_risk,
+                            subq.c.review_id > cursor_id,
+                        ),
+                        subq.c.available_weight == 0,
+                    )
+                )
+
+        unscored_last = case((subq.c.available_weight == 0, 1), else_=0).asc()
+        page_query = (
+            conditioned.order_by(unscored_last, risk_expr.desc(), subq.c.review_id.asc())
+            .limit(limit + 1)
+        )
+        rows = db.execute(page_query).all()
+        has_more = len(rows) > limit
+        page = rows[:limit]
+
+        page_ids = [row.review_id for row in page]
+        flags_by_review: dict[int, list] = {}
+        if page_ids:
+            for flag in db.query(ReviewFlag).filter(ReviewFlag.review_id.in_(page_ids)).all():
+                flags_by_review.setdefault(flag.review_id, []).append(flag)
+
+        rendered = []
+        for row in page:
+            raw_risk = row.risk if row.available_weight > 0 else None
+            risk = round(float(raw_risk), 2) if raw_risk is not None else None
+            rendered.append(
+                {
+                    "review_id": row.review_id,
+                    "platform": row.platform.value if hasattr(row.platform, "value") else str(row.platform),
+                    "language": row.language,
+                    "script": row.script,
+                    "rating": row.rating,
+                    "verified": row.verified,
+                    "posted_at": row.posted_at.isoformat() if row.posted_at else None,
+                    "release_relative_hours": row.release_relative_hours,
+                    "risk": risk,
+                    "band": band_for(raw_risk) if raw_risk is not None else None,
+                    "reasons": [
+                        {
+                            "code": flag.code,
+                            "label": _FLAG_LABELS.get(flag.code, flag.code.replace("_", " ").title()),
+                            "weight": flag.weight,
+                            "evidence": flag.evidence,
+                        }
+                        for flag in flags_by_review.get(row.review_id, [])
+                    ],
+                }
+            )
+        next_cursor = None
+        if has_more and page:
+            last = page[-1]
+            last_risk = float(last.risk) if last.available_weight > 0 else None
+            next_cursor = _encode_cursor(last_risk, last.review_id)
+        return {
+            "items": rendered,
+            "next_cursor": next_cursor,
+            "has_more": has_more,
+            "total_estimate": total_estimate,
+        }
+
+
+@router.get("/{run_id}/reviews/{review_id}")
+def get_run_review(run_id: int, review_id: int):
+    with SessionLocal() as db:
+        review = db.query(Review).filter(Review.id == review_id, Review.run_id == run_id).one_or_none()
+        if review is None:
+            return problem(
+                404,
+                "REVIEW_NOT_FOUND",
+                f"No review {review_id} in run {run_id}.",
+                instance=f"/api/v1/runs/{run_id}/reviews/{review_id}",
+            )
+        risks = _review_risks(db, [review.id])
+        risk = risks.get(review.id)
+        signals = (
+            db.query(ReviewSignal).filter(ReviewSignal.review_id == review.id).order_by(ReviewSignal.signal).all()
+        )
+        flags = db.query(ReviewFlag).filter(ReviewFlag.review_id == review.id).all()
+        return {
+            "review_id": review.id,
+            "run_id": review.run_id,
+            "platform": review.platform.value if hasattr(review.platform, "value") else str(review.platform),
+            "language": review.language,
+            "script": review.script,
+            "rating": review.rating,
+            "rating_scale": review.rating_scale,
+            "verified": review.verified,
+            "author_hash": review.author_hash,
+            "text": review.text,
+            "posted_at": review.posted_at.isoformat() if review.posted_at else None,
+            "timestamp_precision": review.timestamp_precision,
+            "release_relative_hours": review.release_relative_hours,
+            "release_basis": review.release_basis,
+            "source_url": review.source_url,
+            "risk": round(risk, 2) if risk is not None else None,
+            "band": band_for(risk) if risk is not None else None,
+            "signals": [
+                {
+                    "signal": s.signal,
+                    "value": s.value,
+                    "confidence": s.confidence,
+                    "available": s.available,
+                    "evidence": s.evidence,
+                    "model_version": s.model_version,
+                }
+                for s in signals
+            ],
+            "flags": [
+                {
+                    "code": f.code,
+                    "label": _FLAG_LABELS.get(f.code, f.code.replace("_", " ").title()),
+                    "severity": f.severity,
+                    "weight": f.weight,
+                    "evidence": f.evidence,
+                }
+                for f in flags
+            ],
         }
