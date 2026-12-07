@@ -34,6 +34,26 @@ class ReviewRisk:
     weights_version: str = WEIGHTS_VERSION
 
 
+def platform_divergences(platform_risks: dict[str, float]) -> dict[str, float]:
+    """S8 cross-platform divergence per platform (plan §9 S8, P1-19).
+
+    ``|risk_p - median(risk_others)| / 50`` clipped to [0, 1], risks on
+    a 0-100 scale. Divergence is a *signal to report*: a platform that
+    disagrees sharply with the rest is exactly the coordination pattern
+    worth surfacing. It must never be subtracted from the headline
+    score (the legacy aggregator did that; removed in P1-19).
+    """
+    if len(platform_risks) < 2:
+        return {key: 0.0 for key in platform_risks}
+    divergences: dict[str, float] = {}
+    for key, risk in platform_risks.items():
+        others = sorted(v for k, v in platform_risks.items() if k != key)
+        n = len(others)
+        median = others[n // 2] if n % 2 else (others[n // 2 - 1] + others[n // 2]) / 2
+        divergences[key] = round(max(0.0, min(1.0, abs(risk - median) / 50)), 4)
+    return divergences
+
+
 def calibrate_review(risk_raw: float) -> float:
     """Identity until P2-04 fits calibration on annotated data."""
     return max(0.0, min(1.0, risk_raw))

@@ -37,6 +37,7 @@ from app.db.models import (
     TitleRelease,
 )
 from app.db.session import SessionLocal
+from app.engine.scoring import platform_divergences
 from app.engine.signals import compute_signals, content_hash_for, identity_key_for
 from app.engine.temporal import temporal_analysis
 from app.ml.duplicate import duplicate_fraction
@@ -449,12 +450,19 @@ def execute_run(run_id: int) -> str:
             )
             persisted = _persist_reviews(db, run, rows)
             temporal = temporal_analysis(rows, analysis_timezone=run.timezone or "Asia/Kolkata")
+            # S8 on legacy authenticity scores (risk = 100 - score) until
+            # P1-21 aggregation replaces the legacy headline.
+            legacy_risks = {
+                p["platform"]: 100.0 - float(p["score"]) for p in analysis.get("platforms", [])
+            }
+            divergence = platform_divergences(legacy_risks)
             run.stats = {
                 "reviews": len(rows),
                 "authenticity_score": analysis.get("authenticity_score"),
                 "source_failures": source_failures,
                 "coverage": coverage,
                 "temporal": temporal,
+                "divergence": divergence,
                 "persisted": persisted,
                 **({"provider_ratings": provider_ratings} if provider_ratings else {}),
             }

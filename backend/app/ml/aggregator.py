@@ -14,8 +14,10 @@ def platform_score(f: float, d: float, b: float, m: float, t: float) -> float:
 
 
 def final_authenticity_score(platform_scores: list[float]) -> float:
+    # P1-19: cross-platform divergence is reported as its own signal
+    # (engine.scoring.platform_divergences), never subtracted here —
+    # disagreement between platforms is evidence, not a quality penalty.
     if not platform_scores:
         return 0.0
     avg = mean(platform_scores)
-    divergence = max(platform_scores) - min(platform_scores) if len(platform_scores) > 1 else 0.0
-    return max(0.0, min(100.0, 100 * avg - (divergence * 10)))
+    return max(0.0, min(100.0, 100 * avg))
