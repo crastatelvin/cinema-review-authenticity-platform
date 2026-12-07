@@ -15,8 +15,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install -r requirements.txt
-      - run: pytest
+      - name: Install uv
+        run: pip install uv
+      - name: Install locked dependencies
+        run: uv sync --frozen
+      # P0-04: fail the build if the application cannot be imported at
+      # all (the selectolax crash shipped exactly this way).
+      - name: Boot smoke test (import app)
+        run: uv run python -c "from app.main import app; print('app import ok')"
+      - name: Tests
+        run: uv run pytest -q
 
   frontend:
     runs-on: ubuntu-latest
@@ -28,5 +36,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - run: npm install
+      - run: npm ci
       - run: npm run build
