@@ -142,7 +142,7 @@ def compute_coverage(
 
 def _source_class(key: str):
     """Map a planned source key to its adapter class (None if not built yet)."""
-    from app.scrapers.api_sources import OMDBSource, RedditSource, TMDBSource
+    from app.scrapers.api_sources import OMDBSource, RedditSource, TMDBSource, YouTubeSource
     from app.scrapers.scraped_sources import (
         BollywoodHungamaSource,
         BookMyShowSource,
@@ -159,7 +159,7 @@ def _source_class(key: str):
         "tmdb": TMDBSource,
         "reddit": RedditSource,
         "omdb": OMDBSource,
-        "youtube": None,  # adapter lands in P1-10
+        "youtube": YouTubeSource,
         "imdb": IMDBSource,
         "bookmyshow": BookMyShowSource,
         "koimoi": KoimoiSource,

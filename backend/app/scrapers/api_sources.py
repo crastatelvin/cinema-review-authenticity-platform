@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import html
+import re
 
 import asyncpraw
 import httpx
@@ -174,6 +176,101 @@ class RedditSource(BaseReviewSource):
                     posted_at=datetime_from_epoch(getattr(comment, "created_utc", None)),
                 )
             )
+
+
+class YouTubeSource(BaseReviewSource):
+    """Trailer/teaser comments via the YouTube Data API v3 (P1-10).
+
+    Quota-aware: search.list costs 100 units, commentThreads.list 1.
+    ``units_spent`` tracks this instance's spend against a daily
+    budget guard; a watch-URL query skips search entirely.
+    """
+
+    platform = "youtube"
+    search_cost = 100
+    comments_cost = 1
+    daily_unit_budget = 9000  # default project quota is 10,000/day
+    videos_per_query = 3
+    comments_per_video = 100
+
+    def __init__(self) -> None:
+        self.units_spent = 0
+
+    @staticmethod
+    def _video_id_from_url(query: str) -> str | None:
+        match = re.search(r"[?&]v=([\w-]{6,})", query) or re.search(r"youtu\.be/([\w-]{6,})", query)
+        return match.group(1) if match else None
+
+    def _can_afford(self, cost: int) -> bool:
+        return self.units_spent + cost <= self.daily_unit_budget
+
+    async def _search_video_ids(self, client: httpx.AsyncClient, query: str) -> list[str]:
+        if not self._can_afford(self.search_cost):
+            return []
+        self.units_spent += self.search_cost
+        response = await client.get(
+            "https://www.googleapis.com/youtube/v3/search",
+            params={
+                "key": settings.youtube_api_key,
+                "part": "snippet",
+                "q": f"{query} trailer",
+                "type": "video",
+                "maxResults": self.videos_per_query,
+            },
+        )
+        response.raise_for_status()
+        data = response.json()
+        return [
+            item["id"]["videoId"]
+            for item in data.get("items", [])
+            if item.get("id", {}).get("videoId")
+        ]
+
+    async def _fetch_comments(self, client: httpx.AsyncClient, video_id: str) -> list[NormalizedReview]:
+        if not self._can_afford(self.comments_cost):
+            return []
+        self.units_spent += self.comments_cost
+        response = await client.get(
+            "https://www.googleapis.com/youtube/v3/commentThreads",
+            params={
+                "key": settings.youtube_api_key,
+                "part": "snippet",
+                "videoId": video_id,
+                "maxResults": self.comments_per_video,
+                "order": "time",
+                "textFormat": "plainText",
+            },
+        )
+        response.raise_for_status()
+        data = response.json()
+        rows = []
+        for item in data.get("items", []):
+            snippet = item.get("snippet", {}).get("topLevelComment", {}).get("snippet", {})
+            text = self.normalize_text(html.unescape(snippet.get("textDisplay", "")))
+            if len(text) < 10:
+                continue
+            rows.append(
+                NormalizedReview(
+                    platform=self.platform,
+                    text=text,
+                    author=snippet.get("authorDisplayName"),
+                    source_url=f"https://www.youtube.com/watch?v={video_id}",
+                    posted_at=self.parse_dt(snippet.get("publishedAt")),
+                )
+            )
+        return rows
+
+    async def fetch_reviews(self, query: str) -> list[NormalizedReview]:
+        if not settings.youtube_api_key:
+            return []
+        direct_id = self._video_id_from_url(query) if query.startswith("http") else None
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            video_ids = [direct_id] if direct_id else await self._search_video_ids(client, query)
+            rows: list[NormalizedReview] = []
+            for video_id in video_ids:
+                rows.extend(await self._fetch_comments(client, video_id))
+                await asyncio.sleep(self.crawl_delay_seconds)
+        return rows
 
 
 def datetime_from_epoch(value: float | int | None):

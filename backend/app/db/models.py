@@ -31,6 +31,7 @@ class Platform(str, Enum):
     metacritic = "metacritic"
     letterboxd = "letterboxd"
     tmdb = "tmdb"
+    youtube = "youtube"
     omdb = "omdb"
     reddit = "reddit"
     bookmyshow = "bookmyshow"

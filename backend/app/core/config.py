@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     reddit_client_id: str = ""
     reddit_client_secret: str = ""
     reddit_user_agent: str = "cinema-review-bot/1.0"
+    youtube_api_key: str = ""
     allow_cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     # Salt for author hashing (P1-07); set a strong unique value per
     # deployment — the default is a development placeholder only.
