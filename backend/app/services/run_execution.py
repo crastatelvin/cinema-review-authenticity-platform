@@ -206,6 +206,8 @@ def _source_class(key: str):
 
 def classify_fetch_error(result: BaseException) -> str:
     """Map a fetch exception to the §11.4 status taxonomy (P1-29)."""
+    if getattr(result, "status_code", None) == 429:
+        return "rate_limited"
     if isinstance(result, httpx.HTTPStatusError):
         code = result.response.status_code if result.response is not None else None
         if code in (401, 403):

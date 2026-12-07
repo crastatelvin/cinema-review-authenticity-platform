@@ -8,6 +8,7 @@ import asyncpraw
 import httpx
 
 from app.core.config import settings
+from app.services.quota import QuotaExhausted, get_tracker
 from app.scrapers.base import BaseReviewSource, NormalizedReview
 
 
@@ -15,6 +16,8 @@ class TMDBSource(BaseReviewSource):
     platform = "tmdb"
 
     async def _search_movie_id(self, query: str) -> int | None:
+        if not get_tracker().try_acquire("tmdb"):
+            raise QuotaExhausted("tmdb")
         url = "https://api.themoviedb.org/3/search/movie"
         params = {"api_key": settings.tmdb_api_key, "query": query}
         async with httpx.AsyncClient(timeout=20.0) as client:
@@ -44,6 +47,8 @@ class TMDBSource(BaseReviewSource):
             for page in range(1, self.max_pages + 1):
                 if total_pages is not None and page > total_pages:
                     break
+                if not get_tracker().try_acquire("tmdb"):
+                    raise QuotaExhausted("tmdb")
                 params = {"api_key": settings.tmdb_api_key, "page": page}
                 response = await client.get(url, params=params)
                 response.raise_for_status()
@@ -130,6 +135,8 @@ class RedditSource(BaseReviewSource):
         seen_urls: set[str] = set()
         try:
             for sub in self.subreddits:
+                if not get_tracker().try_acquire("reddit"):
+                    raise QuotaExhausted("reddit")
                 subreddit = await reddit.subreddit(sub)
                 async for submission in subreddit.search(
                     query, limit=self.per_subreddit_limit, sort="relevance", time_filter="all"
@@ -208,7 +215,7 @@ class YouTubeSource(BaseReviewSource):
         return self.units_spent + cost <= self.daily_unit_budget
 
     async def _search_video_ids(self, client: httpx.AsyncClient, query: str) -> list[str]:
-        if not self._can_afford(self.search_cost):
+        if not self._can_afford(self.search_cost) or not get_tracker().try_acquire("youtube", self.search_cost):
             return []
         self.units_spent += self.search_cost
         response = await client.get(
@@ -230,7 +237,7 @@ class YouTubeSource(BaseReviewSource):
         ]
 
     async def _fetch_comments(self, client: httpx.AsyncClient, video_id: str) -> list[NormalizedReview]:
-        if not self._can_afford(self.comments_cost):
+        if not self._can_afford(self.comments_cost) or not get_tracker().try_acquire("youtube", self.comments_cost):
             return []
         self.units_spent += self.comments_cost
         response = await client.get(

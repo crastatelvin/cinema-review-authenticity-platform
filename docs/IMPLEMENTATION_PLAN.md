@@ -1332,7 +1332,7 @@ Rules: no task starts before its blockers are `[x]`; parallel-safe work is limit
 - [x] **P1-42** Language ID v1: script-aware detection plus IndicLID/fastText fallback and an explicit `mixed` class. Accept: Hinglish and Devanagari fixtures labelled correctly; per-class accuracy reported.
 - [x] **P1-43** Transliteration matching for cross-script duplicates (Roman ↔ Devanagari). Accept: a translated pair clusters in a fixture test.
 - [ ] **P1-44** Synthetic India corpus and misclassification traps (§15.1). Accept: corpus committed, seeded, regenerable; engine tests run with no network.
-- [ ] **P1-45** External API quota budgeting (TMDB/Reddit/YouTube): daily budget, response cache, graceful degradation. Accept: simulated quota exhaustion marks `rate_limited` and the run still completes.
+- [x] **P1-45** External API quota budgeting (TMDB/Reddit/YouTube): daily budget, response cache, graceful degradation. Accept: simulated quota exhaustion marks `rate_limited` and the run still completes.
 
 ### P2 — Engine credibility (3–4 weeks)
 
@@ -1546,7 +1546,7 @@ Verified on 2026-12-07 with `python3 scripts/verify_plan.py`.
 | Section numbering | Regex over `## N.` and `### N.M` headings | 0–22 contiguous, no duplicates |
 | Task IDs | Extract `**P*-**`, compare per phase | 114 tasks, no duplicates, no gaps |
 | Task distribution | Count per phase | P0 18 · P1 45 · P2 19 · P3 20 · P4 12 |
-| Checkboxes | One open/done box per task ID | 114/114 (59 done, 55 open) |
+| Checkboxes | One open/done box per task ID | 114/114 (60 done, 54 open) |
 | Acceptance clauses | Every task line contains `Accept:` | 114/114 |
 | Required topics | Keyword groups for 22 non-functional areas | All present |
 | Phase sections | Checklist section exists for P0–P4 | All present |
