@@ -43,6 +43,73 @@ class ScrapedSource(BaseReviewSource):
         deduped = list(dict.fromkeys(values))
         return deduped[:100]
 
+    @staticmethod
+    def _walk_json(node):
+        if isinstance(node, dict):
+            yield node
+            for value in node.values():
+                yield from ScrapedSource._walk_json(value)
+        elif isinstance(node, list):
+            for item in node:
+                yield from ScrapedSource._walk_json(item)
+
+    def extract_json_ld_reviews(self, html: str, url: str) -> list[NormalizedReview]:
+        """Reviews from schema.org JSON-LD (P1-13): body, rating, date, author."""
+        import json as _json
+        import re as _re
+
+        rows: list[NormalizedReview] = []
+        for block in _re.findall(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>', html, _re.S | _re.I):
+            try:
+                data = _json.loads(block)
+            except ValueError:
+                continue
+            for node in self._walk_json(data):
+                if str(node.get("@type", "")).lower() != "review":
+                    continue
+                rating_obj = node.get("reviewRating")
+                rating = rating_obj.get("ratingValue") if isinstance(rating_obj, dict) else None
+                author = node.get("author")
+                author_name = author.get("name") if isinstance(author, dict) else author
+                text = self.normalize_text(node.get("reviewBody") or "")
+                if len(text) < 20:
+                    continue
+                try:
+                    rating_value = float(rating) if rating is not None else None
+                except (TypeError, ValueError):
+                    rating_value = None
+                rows.append(
+                    NormalizedReview(
+                        platform=self.platform,
+                        text=text,
+                        rating=rating_value,
+                        rating_scale="10" if rating_value is not None else None,
+                        author=str(author_name) if author_name else None,
+                        source_url=url,
+                        posted_at=self.parse_dt(node.get("datePublished")),
+                    )
+                )
+        return rows
+
+    async def fetch_reviews_json_first(self, query: str) -> list[NormalizedReview]:
+        """Gates + fetch, JSON-LD reviews preferred over DOM text (P1-13)."""
+        if not settings.enable_scraped_sources:
+            return []
+        if not query.startswith("http"):
+            return []
+        if self.allowed_domains and not any(domain in query for domain in self.allowed_domains):
+            return []
+        html = await self.fetch_html(query)
+        if not html:
+            return []
+        rows = self.extract_json_ld_reviews(html, query)
+        if rows:
+            return rows
+        return [
+            NormalizedReview(platform=self.platform, text=text, source_url=query)
+            for text in self.parse_candidates(html)
+        ]
+
     async def fetch_reviews(self, query: str) -> list[NormalizedReview]:
         if not settings.enable_scraped_sources:
             return []
@@ -240,29 +307,8 @@ class BookMyShowSource(ScrapedSource):
         )
 
     def _extract_json_ld(self, html: str, url: str) -> list[NormalizedReview]:
-        import json as _json
-        import re as _re
-
-        rows: list[NormalizedReview] = []
-        for block in _re.findall(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>', html, _re.S | _re.I):
-            try:
-                data = _json.loads(block)
-            except ValueError:
-                continue
-            for node in self._walk_json(data):
-                if str(node.get("@type", "")).lower() != "review":
-                    continue
-                rating = (node.get("reviewRating") or {}).get("ratingValue")
-                author = node.get("author")
-                author_name = author.get("name") if isinstance(author, dict) else author
-                review = self._review_from_fields(
-                    node.get("reviewBody"), rating, node.get("datePublished"), author_name, url
-                )
-                if review:
-                    # datePublished is not carried by _review_from_fields; set here.
-                    review.posted_at = self.parse_dt(node.get("datePublished"))
-                    rows.append(review)
-        return rows
+        # Shared JSON-LD walker lives on ScrapedSource (P1-13).
+        return self.extract_json_ld_reviews(html, url)
 
     def _extract_next_data(self, html: str, url: str) -> list[NormalizedReview]:
         import json as _json
@@ -291,21 +337,14 @@ class BookMyShowSource(ScrapedSource):
                 rows.append(review)
         return rows
 
-    @staticmethod
-    def _walk_json(node):
-        if isinstance(node, dict):
-            yield node
-            for value in node.values():
-                yield from BookMyShowSource._walk_json(value)
-        elif isinstance(node, list):
-            for item in node:
-                yield from BookMyShowSource._walk_json(item)
-
 
 class KoimoiSource(ScrapedSource):
     platform = "koimoi"
     allowed_domains = ("koimoi.com",)
     selectors = (".entry-content p", ".user-review p", ".review p")
+
+    async def fetch_reviews(self, query: str) -> list[NormalizedReview]:
+        return await self.fetch_reviews_json_first(query)
 
 
 class BollywoodHungamaSource(ScrapedSource):
@@ -313,8 +352,14 @@ class BollywoodHungamaSource(ScrapedSource):
     allowed_domains = ("bollywoodhungama.com",)
     selectors = (".userreview", ".bh-review-content p", ".review-content p")
 
+    async def fetch_reviews(self, query: str) -> list[NormalizedReview]:
+        return await self.fetch_reviews_json_first(query)
+
 
 class TimesOfIndiaSource(ScrapedSource):
     platform = "times_of_india"
     allowed_domains = ("timesofindia.indiatimes.com",)
     selectors = (".review_content", ".Normal", ".js_tbl_row p")
+
+    async def fetch_reviews(self, query: str) -> list[NormalizedReview]:
+        return await self.fetch_reviews_json_first(query)
