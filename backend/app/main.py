@@ -9,6 +9,7 @@ from slowapi.middleware import SlowAPIMiddleware
 
 from app.api.routes.analyze import router as analyze_router
 from app.api.routes.annotations import router as annotations_router
+from app.api.routes.api_keys import router as api_keys_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.chat import router as chat_router
 from app.api.routes.health import router as health_router
@@ -48,6 +49,14 @@ def _rate_limit_handler(request, exc: RateLimitExceeded):
 
 
 app.add_exception_handler(RateLimitExceeded, _rate_limit_handler)
+
+
+from app.security import _ProblemResponse  # noqa: E402
+
+
+@app.exception_handler(_ProblemResponse)
+async def _problem_response_handler(request, exc: _ProblemResponse):
+    return exc.response
 app.add_middleware(SlowAPIMiddleware)
 
 origins = [x.strip() for x in settings.allow_cors_origins.split(",") if x.strip()]
@@ -69,6 +78,7 @@ app.include_router(models_router, dependencies=[Depends(require_api_key)])
 # Auth routes manage their own credential checks (session cookie or legacy key).
 app.include_router(auth_router)
 app.include_router(orgs_router)
+app.include_router(api_keys_router)
 
 Instrumentator().instrument(app)
 

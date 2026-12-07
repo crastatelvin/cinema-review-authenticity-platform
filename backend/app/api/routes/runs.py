@@ -9,7 +9,7 @@ import hmac
 import json
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Header, Query, Request
+from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from sqlalchemy import String, and_, cast, case, exists, func, or_, select
 
@@ -21,6 +21,7 @@ from app.engine.aggregation import band_for
 from app.engine.explanations import explain_review
 from app.engine.scoring import PRIOR_WEIGHTS, score_review
 from app.schemas import CreateRunRequest
+from app.security import require_scope
 from app.services.run_execution import TERMINAL_RUN_STATUSES
 from app.services.title_resolution import resolve_input
 from app.tasks.celery_app import process_v2_run
@@ -55,7 +56,7 @@ def _upsert_title(db, candidate) -> Title:
     return title
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, dependencies=[Depends(require_scope("runs:create"))])
 async def create_run(
     payload: CreateRunRequest,
     request: Request,
@@ -549,7 +550,7 @@ def list_run_reviews(
         )
 
 
-@router.get("/{run_id}/export")
+@router.get("/{run_id}/export", dependencies=[Depends(require_scope("export:read"))])
 def export_run_reviews(run_id: int, format: str = "csv"):
     """Export run reviews with signals/flags as CSV (P1-26).
 
