@@ -10,7 +10,7 @@ import json
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Header, Query, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from sqlalchemy import String, and_, cast, case, exists, func, or_, select
 
 from app.core.config import settings
@@ -203,8 +203,21 @@ async def run_events(run_id: int, request: Request):
     )
 
 
+def _etag(payload: dict) -> str:
+    canonical = json.dumps(payload, sort_keys=True, default=str)
+    return '"' + hashlib.sha256(canonical.encode()).hexdigest()[:32] + '"'
+
+
+def _conditional_json(request: Request, payload: dict):
+    """ETag / If-None-Match handling (P1-39, plan §6.5 caching)."""
+    etag = _etag(payload)
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers={"ETag": etag})
+    return JSONResponse(content=payload, headers={"ETag": etag})
+
+
 @router.get("/{run_id}")
-def get_run(run_id: int):
+def get_run(run_id: int, request: Request):
     with SessionLocal() as db:
         run = db.get(Run, run_id)
         if run is None:
@@ -215,7 +228,7 @@ def get_run(run_id: int):
             .order_by(RunStage.id)
             .all()
         )
-        return {
+        payload = {
             "run_id": run.id,
             "status": run.status,
             "input_type": run.input_type,
@@ -239,6 +252,7 @@ def get_run(run_id: int):
                 for s in stage_rows
             ],
         }
+        return _conditional_json(request, payload)
 
 
 # --- Review explorer (P1-22, contract §6.1/§6.4/§6.5) --------------------
@@ -479,12 +493,15 @@ def list_run_reviews(
             last = page[-1]
             last_risk = float(last.risk) if last.available_weight > 0 else None
             next_cursor = _encode_cursor(last_risk, last.review_id)
-        return {
-            "items": rendered,
-            "next_cursor": next_cursor,
-            "has_more": has_more,
-            "total_estimate": total_estimate,
-        }
+        return _conditional_json(
+            request,
+            {
+                "items": rendered,
+                "next_cursor": next_cursor,
+                "has_more": has_more,
+                "total_estimate": total_estimate,
+            },
+        )
 
 
 @router.get("/{run_id}/export")

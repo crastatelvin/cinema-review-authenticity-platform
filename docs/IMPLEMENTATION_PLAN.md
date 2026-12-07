@@ -1326,7 +1326,7 @@ Rules: no task starts before its blockers are `[x]`; parallel-safe work is limit
 - [x] **P1-36** Baseline bootstrap v0: `baselines` table, global + language priors, hierarchical fallback, `available=0` when absent. Accept: S6/S9 report `available=1` with `baseline_source` on a 2023 title; `available=0` on an unknown cohort.
 - [x] **P1-37** Statistical validity: cluster bootstrap over authors and clusters, permutation test for S8, BH FDR helper. Accept: clustered synthetic input yields a wider CI than i.i.d. input; S8 test returns p and effect size.
 - [x] **P1-38** Job semantics (§11.4): retries, DLQ, cancellation, priorities, heartbeats, stuck detection. Accept: killing a worker mid-run leaves no stuck run; cancel is observed within 5 s.
-- [ ] **P1-39** API conventions (§6.5): problem+json, cursor pagination, idempotency store, ETag, rate-limit headers. Accept: contract test per convention; replaying a key returns a byte-identical body.
+- [x] **P1-39** API conventions (§6.5): problem+json, cursor pagination, idempotency store, ETag, rate-limit headers. Accept: contract test per convention; replaying a key returns a byte-identical body.
 - [ ] **P1-40** Data quality gate (§8.2) with quarantine reasons and counts surfaced. Accept: eight malformed fixtures each quarantined with the correct reason; counts appear in `run_stages`.
 - [ ] **P1-41** Review identity and lifecycle: `identity_key`, `content_hash`, `first_seen_at`, `last_seen_at`, `is_deleted`. Accept: a re-run with one edited and one removed review reports both changes.
 - [ ] **P1-42** Language ID v1: script-aware detection plus IndicLID/fastText fallback and an explicit `mixed` class. Accept: Hinglish and Devanagari fixtures labelled correctly; per-class accuracy reported.
@@ -1546,7 +1546,7 @@ Verified on 2026-12-07 with `python3 scripts/verify_plan.py`.
 | Section numbering | Regex over `## N.` and `### N.M` headings | 0–22 contiguous, no duplicates |
 | Task IDs | Extract `**P*-**`, compare per phase | 114 tasks, no duplicates, no gaps |
 | Task distribution | Count per phase | P0 18 · P1 45 · P2 19 · P3 20 · P4 12 |
-| Checkboxes | One open/done box per task ID | 114/114 (54 done, 60 open) |
+| Checkboxes | One open/done box per task ID | 114/114 (55 done, 59 open) |
 | Acceptance clauses | Every task line contains `Accept:` | 114/114 |
 | Required topics | Keyword groups for 22 non-functional areas | All present |
 | Phase sections | Checklist section exists for P0–P4 | All present |

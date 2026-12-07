@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
 
 from app.core.limiter import limiter
 from app.db.models import AnalysisJob
@@ -15,7 +16,8 @@ router = APIRouter(prefix="/api", tags=["analyze"])
 def enqueue_analysis(request: Request, payload: AnalyzeRequest):
     job_id = create_job(payload.query)
     run_analysis_job.delay(job_id)
-    return AnalyzeResponse(job_id=job_id, status="queued")
+    # JSONResponse (not a bare model) so SlowAPI header injection works (P1-39).
+    return JSONResponse(content=AnalyzeResponse(job_id=job_id, status="queued").model_dump())
 
 
 @router.get("/analyze/{job_id}")

@@ -4,7 +4,6 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from prometheus_fastapi_instrumentator import Instrumentator
 import sentry_sdk
 import structlog
-from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
@@ -27,7 +26,24 @@ sentry_sdk.init(dsn=None, traces_sample_rate=0.0)
 
 app = FastAPI(title=settings.app_name)
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+
+def _rate_limit_handler(request, exc: RateLimitExceeded):
+    # RFC 9457 + Retry-After (plan §6.5) instead of SlowAPI's plain text.
+    from app.core.problems import problem
+
+    response = problem(
+        429,
+        "RATE_LIMITED",
+        "Rate limit exceeded for this endpoint. Retry after the reset window.",
+        instance=str(request.url.path),
+        retryable=True,
+    )
+    response.headers["Retry-After"] = "60"
+    return response
+
+
+app.add_exception_handler(RateLimitExceeded, _rate_limit_handler)
 app.add_middleware(SlowAPIMiddleware)
 
 origins = [x.strip() for x in settings.allow_cors_origins.split(",") if x.strip()]
