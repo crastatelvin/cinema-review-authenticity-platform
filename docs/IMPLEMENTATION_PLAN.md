@@ -1267,7 +1267,7 @@ Rules: no task starts before its blockers are `[x]`; parallel-safe work is limit
 
 ### P0 — Stabilize (3–5 days)
 
-- [ ] **P0-01** Fix `selectolax` import: `from selectolax.lexbor import LexborHTMLParser as HTMLParser` with fallback to `selectolax.parser`. Files: `backend/app/scrapers/scraped_sources.py`. Accept: backend and worker start with selectolax 1.x; `/health` 200.
+- [x] **P0-01** Fix `selectolax` import: `from selectolax.lexbor import LexborHTMLParser as HTMLParser` with fallback to `selectolax.parser`. Files: `backend/app/scrapers/scraped_sources.py`. Accept: backend and worker start with selectolax 1.x; `/health` 200.
 - [ ] **P0-02** Pin Python deps and add `uv.lock`; remove unused OpenAI/LangChain/LangGraph/Langfuse/Playwright/BeautifulSoup unless used. Accept: clean install resolves in < 3 min; image < 1.5 GB.
 - [ ] **P0-03** Frontend: `npm ci` in Dockerfile; upgrade Next to a patched 14.2.x/15.x; commit lockfile. Accept: `npm audit` has no high/critical.
 - [ ] **P0-04** CI imports the app and runs a boot smoke test (`python -c "from app.main import app"`, health check). Accept: CI fails on import error.
@@ -1546,7 +1546,7 @@ Verified on 2026-12-07 with `python3 scripts/verify_plan.py`.
 | Section numbering | Regex over `## N.` and `### N.M` headings | 0–22 contiguous, no duplicates |
 | Task IDs | Extract `**P*-**`, compare per phase | 114 tasks, no duplicates, no gaps |
 | Task distribution | Count per phase | P0 18 · P1 45 · P2 19 · P3 20 · P4 12 |
-| Checkboxes | One open/done box per task ID | 114/114 (2 done, 112 open) |
+| Checkboxes | One open/done box per task ID | 114/114 (3 done, 111 open) |
 | Acceptance clauses | Every task line contains `Accept:` | 114/114 |
 | Required topics | Keyword groups for 22 non-functional areas | All present |
 | Phase sections | Checklist section exists for P0–P4 | All present |

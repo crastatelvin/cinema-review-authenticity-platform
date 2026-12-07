@@ -3,7 +3,11 @@ from __future__ import annotations
 from typing import Iterable
 
 import httpx
-from selectolax.parser import HTMLParser
+
+try:  # selectolax >= 1.0: Modest backend removed, Lexbor is the public parser.
+    from selectolax.lexbor import LexborHTMLParser as HTMLParser
+except ImportError:  # selectolax < 1.0
+    from selectolax.parser import HTMLParser
 
 from app.core.config import settings
 from app.scrapers.base import BaseReviewSource, NormalizedReview
