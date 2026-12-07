@@ -3,6 +3,8 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime
 
+import structlog
+
 from app.agents.report_composer import compose_report
 from app.db.models import (
     AnalysisJob,
@@ -33,6 +35,8 @@ from app.scrapers.scraped_sources import (
     RottenTomatoesSource,
     TimesOfIndiaSource,
 )
+
+logger = structlog.get_logger(__name__)
 
 
 def analyze_reviews(raw_reviews: list[dict]) -> dict:
@@ -65,7 +69,13 @@ def analyze_reviews(raw_reviews: list[dict]) -> dict:
     return result
 
 
-async def collect_reviews(query: str) -> list[dict]:
+# Per-source fetch budget (P0-05). Scrapers use a 25 s HTTP timeout;
+# the collection budget sits above that so a slow-but-alive source is
+# cut off instead of stalling the whole run.
+SOURCE_TIMEOUT_SECONDS = 35.0
+
+
+async def collect_reviews(query: str) -> tuple[list[dict], list[dict]]:
     sources = [TMDBSource(), RedditSource(), OMDBSource()]
     if query.startswith("http"):
         sources.extend(
@@ -81,11 +91,26 @@ async def collect_reviews(query: str) -> list[dict]:
                 TimesOfIndiaSource(),
             ]
         )
-    tasks = [source.fetch_reviews(query) for source in sources]
-    chunks = await asyncio.gather(*tasks, return_exceptions=False)
+    tasks = [
+        asyncio.wait_for(source.fetch_reviews(query), timeout=SOURCE_TIMEOUT_SECONDS)
+        for source in sources
+    ]
+    # P0-05: one blocked/failing source must never fail the run. Every
+    # source gets its own timeout and its failure is recorded, not raised.
+    results = await asyncio.gather(*tasks, return_exceptions=True)
     rows: list[dict] = []
-    for source_reviews in chunks:
-        for rv in source_reviews:
+    failures: list[dict] = []
+    for source, result in zip(sources, results):
+        if isinstance(result, BaseException):
+            failures.append(
+                {
+                    "platform": getattr(source, "platform", type(source).__name__),
+                    "error": f"{type(result).__name__}: {result}",
+                }
+            )
+            logger.warning("source_collection_failed", platform=failures[-1]["platform"], error=failures[-1]["error"])
+            continue
+        for rv in result:
             rows.append(
                 {
                     "platform": rv.platform,
@@ -97,7 +122,7 @@ async def collect_reviews(query: str) -> list[dict]:
                     "source_url": rv.source_url,
                 }
             )
-    return rows
+    return rows, failures
 
 
 def create_job(query: str) -> int:
@@ -118,10 +143,16 @@ def run_job(job_id: int):
         db.commit()
 
         try:
-            raw_reviews = asyncio.run(collect_reviews(job.query))
+            raw_reviews, source_failures = asyncio.run(collect_reviews(job.query))
             if not raw_reviews:
-                raise ValueError("No reviews fetched from configured sources for the provided query.")
+                raise ValueError(
+                    "No reviews fetched from configured sources for the provided query. "
+                    f"Source failures: {source_failures}"
+                )
             analysis = analyze_reviews(raw_reviews)
+            # Coverage transparency (P0-05): failed sources are part of the
+            # persisted result, never silently omitted.
+            analysis["source_failures"] = source_failures
 
             movie = Movie(title=job.query, created_at=datetime.utcnow())
             db.add(movie)
