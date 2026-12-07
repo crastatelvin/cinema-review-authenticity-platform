@@ -38,6 +38,7 @@ from app.db.models import (
 )
 from app.db.session import SessionLocal
 from app.engine.signals import compute_signals, content_hash_for, identity_key_for
+from app.engine.temporal import temporal_analysis
 from app.ml.duplicate import duplicate_fraction
 from app.services.normalization import normalize_row
 from app.services.analysis_service import (
@@ -447,11 +448,13 @@ def execute_run(run_id: int) -> str:
                 plan.keys(), succeeded_keys, source_failures, skipped + adapter_skipped, len(rows)
             )
             persisted = _persist_reviews(db, run, rows)
+            temporal = temporal_analysis(rows, analysis_timezone=run.timezone or "Asia/Kolkata")
             run.stats = {
                 "reviews": len(rows),
                 "authenticity_score": analysis.get("authenticity_score"),
                 "source_failures": source_failures,
                 "coverage": coverage,
+                "temporal": temporal,
                 "persisted": persisted,
                 **({"provider_ratings": provider_ratings} if provider_ratings else {}),
             }
