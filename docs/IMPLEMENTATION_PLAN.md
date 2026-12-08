@@ -1373,7 +1373,7 @@ Rules: no task starts before its blockers are `[x]`; parallel-safe work is limit
 - [ ] **P3-13** Billing/metering: plans, quotas, Stripe or invoice-only. Accept: plan limit enforced; metered usage exported.
 - [ ] **P3-14** Corrections and appeals workflow (§14.2) with SLA tracking. Accept: request → decision → changelog demonstrated end to end.
 - [ ] **P3-15** Publication policy, right of reply, report versioning. Accept: policy page live; every report carries a version and changelog.
-- [ ] **P3-16** Webhooks with signing, retries and replay. Accept: a test endpoint receives a verified signed event.
+- [x] **P3-16** Webhooks with signing, retries and replay. Accept: a test endpoint receives a verified signed event.
 - [ ] **P3-17** Notification delivery: email provider, templates, unsubscribe. Accept: a monitor alert is delivered to a test inbox.
 - [ ] **P3-18** Public status page and incident communication template. Accept: status page live; template approved.
 - [ ] **P3-19** Data residency decision (DPDP) and deployment topology. Accept: documented; implemented if the decision requires it.
@@ -1546,7 +1546,7 @@ Verified on 2026-12-07 with `python3 scripts/verify_plan.py`.
 | Section numbering | Regex over `## N.` and `### N.M` headings | 0–22 contiguous, no duplicates |
 | Task IDs | Extract `**P*-**`, compare per phase | 114 tasks, no duplicates, no gaps |
 | Task distribution | Count per phase | P0 18 · P1 45 · P2 19 · P3 20 · P4 12 |
-| Checkboxes | One open/done box per task ID | 114/114 (83 done, 31 open) |
+| Checkboxes | One open/done box per task ID | 114/114 (84 done, 30 open) |
 | Acceptance clauses | Every task line contains `Accept:` | 114/114 |
 | Required topics | Keyword groups for 22 non-functional areas | All present |
 | Phase sections | Checklist section exists for P0–P4 | All present |

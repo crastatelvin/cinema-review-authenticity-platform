@@ -291,6 +291,16 @@ def detect_stuck_runs(timeout_minutes: int = 30, session_factory=None) -> list[i
     return stuck
 
 
+def _dispatch_webhook(db, run, event_type: str, payload: dict) -> None:
+    """Best-effort outbound webhook dispatch (P3-16); never fails a run."""
+    try:
+        from app.services.webhooks import dispatch_event
+
+        dispatch_event(db, run.org_id, event_type, payload)
+    except Exception as exc:
+        logger.warning("webhook_dispatch_failed", run_id=run.id, error=str(exc))
+
+
 def _run_sync(coro):
     """Run a coroutine from sync code, even inside a running event loop.
 
@@ -894,6 +904,7 @@ def execute_run(run_id: int) -> str:
                     "coverage_status": coverage["status"],
                 },
             )
+            _dispatch_webhook(db, run, "run.completed", {"run_id": run.id, "status": "completed", "reviews": len(rows)})
             return "completed"
         except _RunCancelled:
             logger.warning("run_cancelled", run_id=run.id)
@@ -922,4 +933,5 @@ def execute_run(run_id: int) -> str:
             run.finished_at = _now()
             db.commit()
             emitter.emit("run.failed", {"error": str(exc)})
+            _dispatch_webhook(db, run, "run.failed", {"run_id": run.id, "status": "failed", "error": str(exc)})
             return "failed"

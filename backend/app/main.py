@@ -16,6 +16,7 @@ from app.api.routes.health import router as health_router
 from app.api.routes.models import router as models_router
 from app.api.routes.orgs import router as orgs_router
 from app.api.routes.runs import router as runs_router
+from app.api.routes.webhooks import router as webhooks_router
 from app.api.routes.titles import router as titles_router
 from app.core.config import settings
 from app.core.limiter import limiter
@@ -79,6 +80,7 @@ app.include_router(models_router, dependencies=[Depends(require_api_key)])
 app.include_router(auth_router)
 app.include_router(orgs_router)
 app.include_router(api_keys_router)
+app.include_router(webhooks_router)
 
 Instrumentator().instrument(app)
 

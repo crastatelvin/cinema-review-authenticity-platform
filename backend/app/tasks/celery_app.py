@@ -38,6 +38,26 @@ def run_analysis_job(job_id: int) -> str:
     return f"processed:{job_id}"
 
 
+@celery_app.task(bind=True, max_retries=4)
+def deliver_webhook(self, delivery_id: int) -> str:
+    import asyncio
+
+    from app.db.models import WebhookDelivery
+    from app.db.session import SessionLocal
+    from app.services.webhooks import MAX_ATTEMPTS, attempt_delivery
+
+    with SessionLocal() as db:
+        delivery = db.get(WebhookDelivery, delivery_id)
+        if delivery is None:
+            return "missing"
+        delivered = asyncio.run(attempt_delivery(db, delivery))
+        if delivered:
+            return "delivered"
+        if delivery.attempts < MAX_ATTEMPTS:
+            raise self.retry(countdown=min(900, 60 * (2 ** (delivery.attempts - 1))))
+        return "failed"
+
+
 @celery_app.task(bind=True, max_retries=3)
 def process_v2_run(self, run_id: int) -> str:
     # Imported here to avoid a cycle: run_execution imports models/session.
