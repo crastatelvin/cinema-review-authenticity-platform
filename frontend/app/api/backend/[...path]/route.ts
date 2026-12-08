@@ -18,6 +18,11 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] 
   const headers: Record<string, string> = { "x-api-key": API_KEY };
   const contentType = req.headers.get("content-type");
   if (contentType) headers["content-type"] = contentType;
+  // Forward the session cookie so authenticated endpoints work (P3-01).
+  const cookie = req.headers.get("cookie");
+  if (cookie) headers["cookie"] = cookie;
+  const authorization = req.headers.get("authorization");
+  if (authorization) headers["authorization"] = authorization;
 
   const init: RequestInit = { method: req.method, headers, cache: "no-store" };
   if (req.method !== "GET" && req.method !== "HEAD") {
@@ -28,6 +33,18 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] 
   const responseHeaders = new Headers();
   const upstreamContentType = upstream.headers.get("content-type");
   if (upstreamContentType) responseHeaders.set("content-type", upstreamContentType);
+  const retryAfter = upstream.headers.get("retry-after");
+  if (retryAfter) responseHeaders.set("retry-after", retryAfter);
+  const etag = upstream.headers.get("etag");
+  if (etag) responseHeaders.set("etag", etag);
+  // Forward Set-Cookie (session login) — multiple values supported.
+  const setCookies =
+    typeof (upstream.headers as any).getSetCookie === "function"
+      ? (upstream.headers as any).getSetCookie()
+      : [];
+  for (const value of setCookies as string[]) {
+    responseHeaders.append("set-cookie", value);
+  }
 
   // Passing the body through streams SSE responses (chat) unchanged.
   return new Response(upstream.body, { status: upstream.status, headers: responseHeaders });

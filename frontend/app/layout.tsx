@@ -3,6 +3,9 @@ import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import "./globals.css";
+import { LanguageProvider } from "../lib/i18n";
+import HeaderNav from "../components/HeaderNav";
+import CommandPalette from "../components/CommandPalette";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
@@ -43,6 +46,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <body>
+        <LanguageProvider>
         <header className="nav">
           <div className="container nav-inner">
             <Link href="/" className="brand" aria-label="Cineverity home">
@@ -57,12 +61,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               <span className="brand-name">Cineverity</span>
               <span className="brand-sub">Review Authenticity</span>
             </Link>
-            <nav className="nav-links">
-              <Link href="/">Home</Link>
-              <Link href="/chat">Chat</Link>
-            </nav>
+            <HeaderNav />
           </div>
         </header>
+        <CommandPalette />
         {children}
         <footer className="site-footer">
           <div className="container footer-inner">
@@ -80,6 +82,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             </p>
           </div>
         </footer>
+        </LanguageProvider>
       </body>
     </html>
   );

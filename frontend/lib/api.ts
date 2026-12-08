@@ -108,3 +108,84 @@ export async function getReview(runId: string | number, reviewId: string | numbe
   if (!res.ok) throw await v1Error(res);
   return res.json();
 }
+
+export async function listRuns(limit = 20, offset = 0) {
+  const res = await fetch(`${API_BASE}/api/v1/runs?limit=${limit}&offset=${offset}`, { cache: "no-store" });
+  if (!res.ok) throw await v1Error(res);
+  return res.json();
+}
+
+export async function compareRuns(runIds: number[]) {
+  const res = await fetch(`${API_BASE}/api/v1/comparisons`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ run_ids: runIds }),
+  });
+  if (!res.ok) throw await v1Error(res);
+  return res.json();
+}
+
+export async function planTitle(input: string, selectedTmdbId?: number | null) {
+  const res = await fetch(`${API_BASE}/api/v1/titles/plan`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ input, selected_tmdb_id: selectedTmdbId ?? null }),
+  });
+  if (!res.ok) throw await v1Error(res);
+  return res.json();
+}
+
+export async function getMe() {
+  const res = await fetch(`${API_BASE}/api/v1/auth/me`, { cache: "no-store" });
+  if (res.status === 401) return null;
+  if (!res.ok) throw await v1Error(res);
+  return res.json();
+}
+
+export async function listOrgs() {
+  const res = await fetch(`${API_BASE}/api/v1/orgs`, { cache: "no-store" });
+  if (!res.ok) throw await v1Error(res);
+  return res.json();
+}
+
+export async function listApiKeys() {
+  const res = await fetch(`${API_BASE}/api/v1/api-keys`, { cache: "no-store" });
+  if (!res.ok) throw await v1Error(res);
+  return res.json();
+}
+
+export async function createApiKey(name: string, scopes: string[], quotaDaily = 1000) {
+  const res = await fetch(`${API_BASE}/api/v1/api-keys`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, scopes, quota_daily: quotaDaily }),
+  });
+  if (!res.ok) throw await v1Error(res);
+  return res.json();
+}
+
+export async function revokeApiKey(keyId: number) {
+  const res = await fetch(`${API_BASE}/api/v1/api-keys/${keyId}/revoke`, { method: "POST" });
+  if (!res.ok) throw await v1Error(res);
+  return res.json();
+}
+
+export async function requestMagicLink(email: string) {
+  const res = await fetch(`${API_BASE}/api/v1/auth/magic-link`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+  if (!res.ok) throw await v1Error(res);
+  return res.json();
+}
+
+export async function verifyMagicLink(token: string) {
+  const res = await fetch(`${API_BASE}/api/v1/auth/verify`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token }),
+  });
+  if (!res.ok) throw await v1Error(res);
+  return res.json();
+}

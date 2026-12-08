@@ -5,10 +5,13 @@ import type { FormEvent } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { createRun, resolveTitle, type TitleCandidate } from "../lib/api";
+import CandidatePicker from "../components/CandidatePicker";
+import { useI18n } from "../lib/i18n";
 
 const EXAMPLES = ["Jawan", "Animal", "Kalki 2898 AD", "12th Fail"];
 
 export default function HomePage() {
+  const { t } = useI18n();
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
@@ -80,12 +83,8 @@ export default function HomePage() {
           className="hero-logo"
           priority
         />
-        <h1>Is this film&apos;s review buzz real?</h1>
-        <p className="muted hero-lead">
-          Search an Indian or global title, or paste a review page URL. Cineverity collects
-          cross-platform reviews, measures coordination and manipulation signals, and returns an
-          explainable risk score per platform and per review.
-        </p>
+        <h1>{t("home.title")}</h1>
+        <p className="muted hero-lead">{t("home.lead")}</p>
 
         <form className="search-bar" onSubmit={startAnalysis}>
           <label htmlFor="query" className="sr-only">
@@ -96,46 +95,22 @@ export default function HomePage() {
             className="input"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="e.g. Jawan, or https://www.bookmyshow.com/movies/..."
+            placeholder={t("home.placeholder")}
             autoComplete="off"
           />
           <button className="btn btn-primary" type="submit" disabled={loading}>
-            {loading ? "Starting…" : "Analyze"}
+            {loading ? t("home.starting") : t("home.analyze")}
           </button>
         </form>
 
         {candidates ? (
-          <section className="panel" style={{ padding: 18, marginTop: 16, textAlign: "left" }}>
-            <h3 style={{ marginTop: 0 }}>Which film did you mean?</h3>
-            <div style={{ display: "grid", gap: 10 }}>
-              {candidates.map((candidate) => (
-                <button
-                  key={candidate.tmdb_id ?? candidate.name}
-                  type="button"
-                  className="btn"
-                  style={{ display: "flex", gap: 12, alignItems: "center", textAlign: "left" }}
-                  onClick={() => void pickCandidate(candidate)}
-                  disabled={loading}
-                >
-                  {candidate.poster_url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={candidate.poster_url} alt="" width={40} height={60} />
-                  ) : null}
-                  <span>
-                    <strong>{candidate.name}</strong>{" "}
-                    <span className="muted">
-                      ({candidate.year ?? "?"}) · {candidate.original_language ?? "?"} · match{" "}
-                      {Math.round(candidate.confidence * 100)}%
-                    </span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          </section>
+          <div style={{ width: "min(720px, 100%)" }}>
+            <CandidatePicker candidates={candidates} onPick={(c) => void pickCandidate(c)} disabled={loading} />
+          </div>
         ) : null}
 
         <div className="example-row" aria-label="Example searches">
-          <span className="muted">Try:</span>
+          <span className="muted">{t("home.try")}</span>
           {EXAMPLES.map((example) => (
             <button
               key={example}
