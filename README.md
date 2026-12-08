@@ -290,6 +290,7 @@ npm run build
 - Keep scraping feature flags disabled where policy prohibits automated extraction.
 - Never commit API keys or production secrets.
 - Rotate credentials and enforce stronger API key management before public deployment.
+- New here? Start with [`docs/onboarding.md`](docs/onboarding.md) (quickstart + researcher walkthrough + FAQ), then [`docs/methodology.md`](docs/methodology.md).
 
 ---
 
