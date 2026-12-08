@@ -10,6 +10,10 @@ RUN_TERMINAL = Counter(
     ["outcome"],  # completed | failed
 )
 
+# Pre-initialise label values so series exist (zeros) before the first run.
+RUN_TERMINAL.labels(outcome="completed")
+RUN_TERMINAL.labels(outcome="failed")
+
 RUN_REVIEWS = Gauge(
     "cineverity_run_reviews",
     "Reviews scored in the most recently completed run",

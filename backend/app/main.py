@@ -27,6 +27,7 @@ from app.api.routes.status import router as status_router
 from app.api.routes.webhooks import router as webhooks_router
 from app.api.routes.titles import router as titles_router
 from app.core.config import settings
+from app.core import metrics as _metrics  # noqa: F401  (registers series at boot)
 from app.core.limiter import limiter
 from app.core.logging import configure_logging
 from app.core.startup import production_secret_problems, validate_startup_config

@@ -1,28 +1,27 @@
-version: "3.9"
+# Production overlay (P4-06): signed registry images only (see
+# ops/verify-and-deploy.sh), internal db/redis, restart policies.
+# Usage: IMAGE_BACKEND=registry/cineverity-backend@sha256:... \
+#        IMAGE_FRONTEND=registry/cineverity-frontend@sha256:... \
+#        docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 services:
   backend:
-    build:
-      context: ./backend
-    env_file:
-      - .env
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
-    ports:
-      - "8000:8000"
+    image: ${IMAGE_BACKEND:?set IMAGE_BACKEND to a signed digest}
+    build: null
     restart: unless-stopped
-
+    ports: ["127.0.0.1:8000:8000"]
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
   worker:
-    build:
-      context: ./backend
-    env_file:
-      - .env
-    command: celery -A app.tasks.celery_app.celery_app worker --loglevel=INFO
+    image: ${IMAGE_BACKEND:?set IMAGE_BACKEND to a signed digest}
+    build: null
     restart: unless-stopped
-
   frontend:
-    build:
-      context: ./frontend
-    env_file:
-      - .env
-    ports:
-      - "3000:3000"
+    image: ${IMAGE_FRONTEND:?set IMAGE_FRONTEND to a signed digest}
+    build: null
+    restart: unless-stopped
+    ports: ["127.0.0.1:3000:3000"]
+  db:
+    ports: []
+    restart: unless-stopped
+  redis:
+    ports: []
     restart: unless-stopped
