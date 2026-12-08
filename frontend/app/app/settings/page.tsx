@@ -144,6 +144,8 @@ export default function SettingsPage() {
     <main className="container cv-main" style={{ maxWidth: 880 }}>
       <PageHero eyebrow={t("settings.title")} title={t("settings.title")} lead={me?.email ?? undefined} />
 
+      <ByokSection />
+
       {me === undefined ? <LoadingRows count={2} /> : null}
 
       {me === null ? (
@@ -220,8 +222,6 @@ export default function SettingsPage() {
           </Reveal>
         </>
       ) : null}
-
-      <ByokSection />
 
       <ErrorBanner message={error} />
     </main>

@@ -15,7 +15,7 @@
 [![Database](https://img.badges.sh/Database-PostgreSQL_%2B_pgvector-E8B64A?style=flat&logo=postgresql&logoColor=E8B64A&labelColor=0A0A0B&font=Space+Grotesk&fontWeight=700)](https://github.com/pgvector/pgvector)
 [![Queue](https://img.badges.sh/Queue-Celery_%2B_Redis-E8B64A?style=flat&logo=redis&logoColor=E8B64A&labelColor=0A0A0B&font=Space+Grotesk&fontWeight=700)](https://redis.io/)
 [![Deploy](https://img.badges.sh/Deploy-Docker-E8B64A?style=flat&logo=docker&logoColor=E8B64A&labelColor=0A0A0B&font=Space+Grotesk&fontWeight=700)](https://www.docker.com/)
-[![Tests](https://img.badges.sh/Tests-312%2B_Backend-E8B64A?style=flat&labelColor=0A0A0B&font=Space+Grotesk&fontWeight=700)](#-testing)
+[![Tests](https://img.badges.sh/Tests-318%2B_Backend-E8B64A?style=flat&labelColor=0A0A0B&font=Space+Grotesk&fontWeight=700)](#-testing)
 [![License](https://img.badges.sh/License-MIT-E8B64A?style=flat&labelColor=0A0A0B&font=Space+Grotesk&fontWeight=700)](LICENSE)
 
 <sub>Badges by <a href="https://badges.sh/">badges.sh</a> · Design system: <a href="https://github.com/meta/astryx">Meta Astryx</a> (Gothic luxury theme)</sub>
@@ -191,7 +191,7 @@ Full annotated list: [`.env.example`](.env.example) (parity-enforced against bac
 ## Testing & verification
 
 ```bash
-# Backend (312+ tests against a real migrated Postgres)
+# Backend (318 tests against a real migrated Postgres)
 cd backend && python -m pytest
 
 # Frontend

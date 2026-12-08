@@ -9,9 +9,10 @@ best-effort entry on the Redis stream ``run:{id}:events``. The DB —
 not Redis — backs the SSE replay endpoint, so events survive Redis
 outages (plan §11.2/§11.4).
 
-Stages whose real implementation lands in later tasks are recorded as
-``skipped`` with a reason, never silently passed: clustering (P2-06),
-calibration (P1-15/P2-04). Review-level persistence lands in P1-14.
+The cluster stage runs real MinHash+embedding clustering (P2-06).
+Calibration has no standalone pass: S1 calibration lives in the
+deception predictor (P2-04) when an approved model is active, so the
+calibrate stage records ``skipped`` with that reason, never silently.
 """
 
 from __future__ import annotations
@@ -750,14 +751,44 @@ def execute_run(run_id: int) -> str:
             _annotate_release_timing(db, run, rows)
             _finish_stage(db, current_stage, "completed", {"reviews": len(rows), "quality": quality})
 
-            # --- dedupe (exact-match for now; clustering is P2-06) ---
+            # --- dedupe (exact fraction; near-duplicate clustering next) ---
             _check_cancelled(db, run)
             current_stage = _start_stage(db, run.id, "dedupe")
             dup_fraction = duplicate_fraction([r["text"] for r in rows])
             _finish_stage(db, current_stage, "completed", {"duplicate_fraction": dup_fraction})
 
+            # --- cluster (MinHash + embedding near-duplicates, P2-06) ---
+            # Embeddings are computed here and reused by scoring/signals.
+            _check_cancelled(db, run)
             current_stage = _start_stage(db, run.id, "cluster")
-            _finish_stage(db, current_stage, "skipped", {}, "near-duplicate clustering lands in P2-06")
+            emitter.emit("stage", {"stage": "cluster", "status": "started"})
+            embedding_vectors = None
+            clusters_found = []
+            try:
+                embedding_vectors = encode_texts([r.get("text") or "" for r in rows])
+            except Exception as exc:  # embeddings are enrichment, never fatal
+                logger.warning("embedding_failed", run_id=run.id, error=str(exc))
+                embedding_vectors = None
+            try:
+                clusters_found = cluster_reviews(
+                    [r.get("text") or "" for r in rows], embedding_vectors=embedding_vectors
+                )
+            except Exception as exc:
+                logger.warning("clustering_failed", run_id=run.id, error=str(exc))
+                clusters_found = []
+            _finish_stage(
+                db,
+                current_stage,
+                "completed",
+                {
+                    "clusters": len(clusters_found),
+                    "reviews_clustered": sum(len(c.indices) for c in clusters_found),
+                },
+            )
+            emitter.emit(
+                "stage",
+                {"stage": "cluster", "status": "completed", "clusters": len(clusters_found)},
+            )
 
             # --- score / aggregate / explain (legacy engine until P1-14+) ---
             _check_cancelled(db, run)
@@ -768,11 +799,6 @@ def execute_run(run_id: int) -> str:
                     f"Source failures: {source_failures}"
                 )
             analysis = analyze_reviews(rows)
-            try:
-                embedding_vectors = encode_texts([r.get("text") or "" for r in rows])
-            except Exception as exc:  # embeddings are enrichment, never fatal
-                logger.warning("embedding_failed", run_id=run.id, error=str(exc))
-                embedding_vectors = None
             # Approved deception artifact when registered (P2-03), else interim.
             from app.engine.deception_predictor import predictor_for_model
 
@@ -800,13 +826,6 @@ def execute_run(run_id: int) -> str:
             except Exception as exc:
                 logger.warning("sentiment_predictor_load_failed", run_id=run.id, error=str(exc))
                 sentiment_predictor = None
-            try:
-                clusters_found = cluster_reviews(
-                    [r.get("text") or "" for r in rows], embedding_vectors=embedding_vectors
-                )
-            except Exception as exc:
-                logger.warning("clustering_failed", run_id=run.id, error=str(exc))
-                clusters_found = []
             cluster_sizes = {
                 idx: len(cluster.indices) for cluster in clusters_found for idx in cluster.indices
             }
@@ -828,7 +847,7 @@ def execute_run(run_id: int) -> str:
             )
 
             current_stage = _start_stage(db, run.id, "calibrate")
-            _finish_stage(db, current_stage, "skipped", {}, "legacy scoring is uncalibrated until P1-15/P2-04")
+            _finish_stage(db, current_stage, "skipped", {}, "no standalone calibration pass — S1 calibration lives in the deception predictor (P2-04) when an approved model is active")
 
             _check_cancelled(db, run)
             current_stage = _start_stage(db, run.id, "aggregate")

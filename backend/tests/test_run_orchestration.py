@@ -82,7 +82,7 @@ def test_staged_execution_records_stages_and_events(factory, seeded_run):
         }
         for expected in ("resolve", "plan", "fetch", "normalize", "dedupe", "score", "aggregate", "explain", "persist"):
             assert stages[(expected, None)].status == "completed", expected
-        assert stages[("cluster", None)].status == "skipped"  # P2-06
+        assert stages[("cluster", None)].status == "completed"  # P2-06 wired into orchestration
         assert stages[("calibrate", None)].status == "skipped"  # P1-15/P2-04
         assert stages[("fetch", "tmdb")].status == "completed"
         assert stages[("fetch", "reddit")].status == "failed"  # isolation: run still completed
