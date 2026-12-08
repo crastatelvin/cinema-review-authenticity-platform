@@ -34,6 +34,7 @@ export interface TitleCandidate {
   poster_url: string | null;
   popularity: number;
   confidence: number;
+  wiki_url?: string | null;
 }
 
 export interface ResolveResult {

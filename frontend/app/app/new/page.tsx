@@ -86,6 +86,11 @@ export default function NewRunPage() {
       setLoading(true);
       setError("");
       setSelected(candidate);
+      if (candidate.wiki_url) {
+        const created = await createRun(candidate.wiki_url);
+        router.push(`/analyze/${created.run_id}`);
+        return;
+      }
       await preview(query.trim(), candidate.tmdb_id);
       await launch(candidate.tmdb_id);
     } catch (err) {

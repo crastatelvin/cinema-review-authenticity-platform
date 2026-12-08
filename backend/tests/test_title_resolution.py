@@ -76,5 +76,8 @@ def test_bookmyshow_url_extracts_slug_hint(monkeypatch):
 def test_without_tmdb_key_resolution_degrades(monkeypatch):
     monkeypatch.setattr(title_resolution.settings, "tmdb_api_key", "")
     result = asyncio.run(resolve_input("Animal"))
-    assert result.candidates == []
+    # Key-free Wikipedia fallback (see test_wikipedia_fallback.py): candidates
+    # are returned with wiki_url instead of an empty list / 422.
+    assert result.candidates, "expected Wikipedia fallback candidates"
+    assert result.candidates[0].wiki_url
     assert result.tmdb_available is False

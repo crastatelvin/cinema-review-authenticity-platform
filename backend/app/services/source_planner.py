@@ -107,6 +107,10 @@ def plan_sources(resolution: ResolutionResult, selected: TitleCandidate | None) 
 
     if resolution.input_type == "url":
         add(resolution.platform)  # may be generic_web
+    if selected is not None and getattr(selected, "wiki_url", None):
+        # Key-free fallback resolution: collect from the Wikipedia article
+        # via generic_web (executor uses candidate.wiki_url as the fetch URL).
+        add("generic_web")
     for key in _API_SOURCES:
         add(key)
 

@@ -94,6 +94,13 @@ export default function HomePage() {
     try {
       setLoading(true);
       setError("");
+      if (candidate.wiki_url) {
+        // Key-free fallback candidate: launch by article URL so the exact
+        // pick is preserved (tmdb_id is null for these).
+        const created = await createRun(candidate.wiki_url);
+        router.push(`/analyze/${created.run_id}`);
+        return;
+      }
       await launchRun(candidate.tmdb_id);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to submit analysis");

@@ -53,6 +53,7 @@ class TitleCandidate:
     popularity: float
     confidence: float
     genre_ids: list[int] = None  # type: ignore[assignment]
+    wiki_url: str | None = None  # key-free fallback article (no-TMDB deployments)
 
 
 @dataclass
@@ -155,7 +156,15 @@ def upsert_title(db, candidate: TitleCandidate | None):
             original_name=candidate.original_name,
             year=candidate.year,
             original_language=candidate.original_language,
-            extra_metadata={"genres": candidate.genre_ids} if candidate.genre_ids else None,
+            extra_metadata={
+                k: v
+                for k, v in {
+                    "genres": candidate.genre_ids or None,
+                    "wiki_url": candidate.wiki_url,
+                }.items()
+                if v
+            }
+            or None,
         )
         db.add(title)
         db.flush()
@@ -180,7 +189,74 @@ async def resolve_input(value: str) -> ResolutionResult:
 
     if not settings.tmdb_api_key:
         result.tmdb_available = False
+        if result.input_type == "name":
+            result.candidates = await _search_wikipedia(value)
         return result
     if search_query:
         result.candidates = await _search_tmdb(search_query)
+    if result.input_type == "name" and not result.candidates:
+        result.candidates = await _search_wikipedia(value)
     return result
+
+
+WIKI_API_URL = "https://en.wikipedia.org/w/api.php"
+_WIKI_LANG_KEYWORDS = (
+    ("hindi", "hi"), ("tamil", "ta"), ("telugu", "te"), ("malayalam", "ml"),
+    ("kannada", "kn"), ("bengali", "bn"), ("marathi", "mr"), ("punjabi", "pa"),
+)
+
+
+async def _search_wikipedia(query: str) -> list[TitleCandidate]:
+    """Key-free fallback resolution via Wikipedia OpenSearch.
+
+    Used when no TMDB key is configured (or TMDB finds nothing) so a bare
+    movie name still resolves to a fetchable article instead of a 422.
+    The generic_web source then collects from the article URL.
+    """
+    params = {
+        "action": "opensearch",
+        "search": f"{query} film",
+        "limit": MAX_CANDIDATES,
+        "namespace": 0,
+        "format": "json",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=15.0, headers={"User-Agent": "Cineverity/1.0 (research; contact via deployment)"}) as client:
+            response = await client.get(WIKI_API_URL, params=params)
+            response.raise_for_status()
+            data = response.json()
+    except Exception:
+        return []
+    # opensearch shape: [term, [titles], [descriptions], [urls]]
+    if not (isinstance(data, list) and len(data) == 4):
+        return []
+    titles, descriptions, urls = data[1], data[2], data[3]
+    query_norm = _normalize_title(query)
+    candidates: list[TitleCandidate] = []
+    for i, (title, desc, url) in enumerate(zip(titles, descriptions, urls)):
+        desc = desc or ""
+        year_match = (
+            re.search(r"\((\d{4})[^)]*film", desc)
+            or re.search(r"\b((?:19|20)\d\d)\b", desc)
+            or re.search(r"\(((?:19|20)\d\d)[^)]*\)", title)
+        )
+        language = next((code for kw, code in _WIKI_LANG_KEYWORDS if kw in desc.lower()), None)
+        exact = _normalize_title(title) == query_norm or title.lower().startswith(query_norm)
+        confidence = 0.85 if exact and i == 0 else max(0.35, 0.7 - i * 0.1)
+        candidates.append(
+            TitleCandidate(
+                tmdb_id=None,
+                imdb_id=None,
+                name=title,
+                original_name=None,
+                year=int(year_match.group(1)) if year_match else None,
+                release_date=None,
+                original_language=language,
+                poster_url=None,
+                popularity=0.0,
+                confidence=round(confidence, 3),
+                genre_ids=[],
+                wiki_url=url,
+            )
+        )
+    return candidates

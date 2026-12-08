@@ -43,6 +43,11 @@ export interface V2Run {
   stages?: StageRow[];
 }
 
+/** 0–100 scale; sub-1 risks keep decimals instead of rounding to a misleading 0. */
+export function fmtRisk(v: number): string {
+  return v !== 0 && Math.abs(v) < 1 ? v.toFixed(2) : String(Math.round(v));
+}
+
 function bandVariant(band: string | null): "error" | "warning" | "info" | "success" | "neutral" {
   if (band === "high" || band === "critical") return "error";
   if (band === "elevated" || band === "moderate") return "warning";
@@ -101,13 +106,13 @@ export default function RunDashboard({ run }: { run: V2Run }) {
             {risk !== null ? (
               <>
                 <RiskGauge value={risk} />
-                <div style={{ fontSize: 52, fontWeight: 800, marginTop: -52, lineHeight: 1 }}>{Math.round(risk)}</div>
+                <div style={{ fontSize: 52, fontWeight: 800, marginTop: -52, lineHeight: 1 }}>{fmtRisk(risk)}</div>
                 <div style={{ marginTop: 10, display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
                   <Badge variant={bandVariant(aggregation?.band ?? null)} label={`band: ${aggregation?.band ?? "—"}`} />
                 </div>
                 <p className="muted" style={{ margin: "10px 0 0" }}>
                   {aggregation?.ci_low != null && aggregation?.ci_high != null
-                    ? `95% CI ${Math.round(aggregation.ci_low)}–${Math.round(aggregation.ci_high)}`
+                    ? `95% CI ${fmtRisk(aggregation.ci_low)}–${fmtRisk(aggregation.ci_high)}`
                     : ""}
                 </p>
               </>
@@ -131,14 +136,14 @@ export default function RunDashboard({ run }: { run: V2Run }) {
               </div>
               <p style={{ fontSize: 36, fontWeight: 750, margin: "12px 0 4px" }} className={result.risk !== null && result.risk >= 65 ? "" : undefined}>
                 <span className={result.risk !== null && result.risk < 65 ? "gold-text" : undefined}>
-                  {result.risk !== null ? Math.round(result.risk) : "—"}
+                  {result.risk !== null ? fmtRisk(result.risk) : "—"}
                 </span>
               </p>
               <AnimatedBar percent={result.risk ?? 0} color={result.risk !== null && result.risk >= 65 ? "var(--bad)" : "var(--cv-gold)"} />
               <p className="muted" style={{ margin: "12px 0 0", fontSize: 13.5 }}>
                 n={result.n} scored={result.n_scored}
                 {result.ci_low != null && result.ci_high != null
-                  ? ` · CI ${Math.round(result.ci_low)}–${Math.round(result.ci_high)}`
+                  ? ` · CI ${fmtRisk(result.ci_low)}–${fmtRisk(result.ci_high)}`
                   : ""}
               </p>
             </section>

@@ -328,15 +328,24 @@ def _run_sync(coro):
     return outcome["value"]
 
 
-async def _fetch_enabled_sources(query: str, keys: list[str]):
-    """Fetch each enabled source in isolation; returns (results, classes)."""
+async def _fetch_enabled_sources(query: str, keys: list[str], generic_query: str | None = None):
+    """Fetch each enabled source in isolation; returns (results, classes).
+
+    ``generic_query`` overrides the fetch URL for generic_web (Wikipedia
+    fallback articles for name inputs carry no URL in the run input).
+    """
     sources = []
     for key in keys:
         cls = _source_class(key)
         sources.append((key, cls() if cls else None))
     tasks = [
-        asyncio.wait_for(src.fetch_reviews(query), timeout=SOURCE_TIMEOUT_SECONDS) if src else None
-        for _key, src in sources
+        asyncio.wait_for(
+            src.fetch_reviews(generic_query if (source_key == "generic_web" and generic_query) else query),
+            timeout=SOURCE_TIMEOUT_SECONDS,
+        )
+        if src
+        else None
+        for source_key, src in sources
     ]
     results = []
     for task in tasks:
@@ -635,6 +644,7 @@ def execute_run(run_id: int) -> str:
                     poster_url=None,
                     popularity=0.0,
                     confidence=1.0,
+                    wiki_url=(title.extra_metadata or {}).get("wiki_url") if title.extra_metadata else None,
                 )
                 if title
                 else None
@@ -660,7 +670,13 @@ def execute_run(run_id: int) -> str:
             # --- fetch (per-source stage rows) ---
             current_stage = _start_stage(db, run.id, "fetch")
             emitter.emit("stage", {"stage": "fetch", "status": "started"})
-            sources, results = _run_sync(_fetch_enabled_sources(run.input_value, plan.enabled_keys))
+            sources, results = _run_sync(
+                _fetch_enabled_sources(
+                    run.input_value,
+                    plan.enabled_keys,
+                    generic_query=candidate.wiki_url if candidate else None,
+                )
+            )
             rows: list[dict] = []
             source_failures: list[dict] = []
             provider_ratings: dict = {}

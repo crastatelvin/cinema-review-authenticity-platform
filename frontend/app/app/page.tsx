@@ -109,7 +109,7 @@ export default function DashboardPage() {
                   key: "risk_overall",
                   header: t("dashboard.risk"), width: pixel(64),
                   renderCell: (run: RunRow) =>
-                    run.risk_overall != null ? <strong className="gold-text">{Math.round(run.risk_overall)}</strong> : "—",
+                    run.risk_overall != null ? <strong className="gold-text">{run.risk_overall !== 0 && Math.abs(run.risk_overall) < 1 ? run.risk_overall.toFixed(2) : Math.round(run.risk_overall)}</strong> : "—",
                 },
                 { key: "band", header: t("dashboard.band"), width: pixel(118), renderCell: (run: RunRow) => (run.band ? <Badge variant={bandVariant(run.band)} label={run.band} /> : "—") },
                 { key: "coverage_status", header: t("dashboard.coverage"), width: pixel(120), renderCell: (run: RunRow) => run.coverage_status ?? "—" },
