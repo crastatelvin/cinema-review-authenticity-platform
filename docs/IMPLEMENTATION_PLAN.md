@@ -1384,7 +1384,7 @@ Rules: no task starts before its blockers are `[x]`; parallel-safe work is limit
 - [x] **P4-01** Security review + fixes (SSRF, authz, injection, secrets). Accept: no high findings.
 - [ ] **P4-02** Load test: 50 concurrent runs, API read p95 < 300 ms and write p95 < 500 ms. Accept: SLO report matches §16.1.
 - [ ] **P4-03** Observability: traces, dashboards, alerts, runbooks. Accept: on-call runbook exists.
-- [ ] **P4-04** Legal pages + source compliance review. Accept: sign-off recorded.
+- [x] **P4-04** Legal pages + source compliance review. Accept: sign-off recorded.
 - [ ] **P4-05** Backup/restore drill. Accept: RPO/RTO measured.
 - [ ] **P4-06** Staging → production deploy. Accept: smoke tests pass.
 - [ ] **P4-07** Onboarding docs + methodology + FAQ. Accept: external researcher completes a study.
@@ -1546,7 +1546,7 @@ Verified on 2026-12-07 with `python3 scripts/verify_plan.py`.
 | Section numbering | Regex over `## N.` and `### N.M` headings | 0–22 contiguous, no duplicates |
 | Task IDs | Extract `**P*-**`, compare per phase | 114 tasks, no duplicates, no gaps |
 | Task distribution | Count per phase | P0 18 · P1 45 · P2 19 · P3 20 · P4 12 |
-| Checkboxes | One open/done box per task ID | 114/114 (102 done, 12 open) |
+| Checkboxes | One open/done box per task ID | 114/114 (103 done, 11 open) |
 | Acceptance clauses | Every task line contains `Accept:` | 114/114 |
 | Required topics | Keyword groups for 22 non-functional areas | All present |
 | Phase sections | Checklist section exists for P0–P4 | All present |
