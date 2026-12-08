@@ -119,8 +119,8 @@ Name or URL ──▶ Resolve ──▶ Plan sources ──▶ Collect ──▶
 ## Quickstart
 
 ```bash
-git clone https://github.com/crastatelvin/cinema-review-authenticity-platform.git
-cd cinema-review-authenticity-platform
+git clone https://github.com/crastatelvin/cineverity.git
+cd cineverity
 cp .env.example .env            # optional: fill keys you have — none required to start
 docker compose up --build -d
 docker compose exec backend alembic upgrade head

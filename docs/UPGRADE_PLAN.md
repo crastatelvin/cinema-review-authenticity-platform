@@ -6,7 +6,7 @@
 | **Version** | 1.0 |
 | **Date** | 2026-12-07 |
 | **Status** | Proposal — awaiting scope decisions (Section 17) |
-| **Repo** | `crastatelvin/cinema-review-authenticity-platform` |
+| **Repo** | `crastatelvin/cineverity` |
 | **Scope** | Product, architecture, ML/research engine, UI, infrastructure, legal/ethics, delivery plan |
 
 > **Execution companion:** the task-level build plan and living checklist is [`docs/IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md). This document explains strategy; that one tracks delivery.

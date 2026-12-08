@@ -7,7 +7,7 @@
 | Date | 2026-12-07 |
 | Status | Execution plan — master checklist (post gap-audit) |
 | Related | `docs/UPGRADE_PLAN.md` (strategy, architecture, research) |
-| Repo | `crastatelvin/cinema-review-authenticity-platform` |
+| Repo | `crastatelvin/cineverity` |
 | Product | **Cineverity — Review Authenticity Intelligence** |
 
 ---
