@@ -32,7 +32,13 @@ export default function CommandPalette() {
       if (event.key === "Escape") setOpen(false);
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // Header ⌘K button dispatches this event (clickable palette trigger).
+    const onOpen = () => { setOpen(true); setActive(0); };
+    window.addEventListener("cineverity:open-command-palette", onOpen);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("cineverity:open-command-palette", onOpen);
+    };
   }, []);
 
   if (!open) return null;

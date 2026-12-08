@@ -18,6 +18,7 @@ export default function HeaderNav() {
       <Link href="/app" className={cls("/app")}>{t("nav.dashboard")}</Link>
       <Link href="/app/new" className={cls("/app/new")}>{t("nav.new")}</Link>
       <Link href="/app/compare" className={cls("/app/compare")}>{t("nav.compare")}</Link>
+      <Link href="/app/settings" className={cls("/app/settings")}>{t("nav.settings")}</Link>
       <Link href="/methodology" className={cls("/methodology")}>{t("nav.methodology")}</Link>
       <Link href="/benchmark" className={cls("/benchmark")}>{t("nav.benchmark")}</Link>
       <Link href="/status" className={cls("/status")}>{t("nav.status")}</Link>
@@ -31,9 +32,16 @@ export default function HeaderNav() {
       >
         {lang === "en" ? "हिंदी" : "EN"}
       </button>
-      <span className="muted" title="Command palette (Ctrl/Cmd+K)" style={{ fontSize: 12, border: "1px solid var(--cv-line-soft)", borderRadius: 8, padding: "4px 8px" }}>
+      <button
+        type="button"
+        className="btn"
+        title="Open command palette (Ctrl/Cmd+K)"
+        aria-label="Open command palette"
+        style={{ fontSize: 12, borderRadius: 8, padding: "6px 10px" }}
+        onClick={() => window.dispatchEvent(new CustomEvent("cineverity:open-command-palette"))}
+      >
         ⌘K
-      </span>
+      </button>
     </nav>
   );
 }
