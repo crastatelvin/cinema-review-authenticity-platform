@@ -28,8 +28,16 @@ class Settings(BaseSettings):
     author_hash_salt: str = "cineverity-dev-salt-change-me"
     # HMAC key for opaque pagination cursors (P1-22).
     cursor_signing_key: str = "cineverity-dev-cursor-key-change-me"
-    # Renderer tier (P1-28): http (default) | playwright.
+    # Renderer tier (P1-28): http (default) | playwright | vendor.
     renderer_backend: str = "http"
+    # Vendor browser backend (P1-30, decision-gated): default OFF. May only
+    # be used for allowlisted domains with a recorded legal basis (licence /
+    # partnership / own-property). Keys are env-only, never in the DB.
+    vendor_browser_enabled: bool = False
+    vendor_browser_endpoint: str = ""
+    vendor_browser_api_key: str = ""
+    vendor_browser_allowed_domains: str = ""  # comma-separated hosts, e.g. "example.com,*.example.org"
+    vendor_browser_legal_basis: str = ""
     # Auth (P3-01): magic-link sessions; OIDC fields ready for an IdP.
     magic_link_ttl_minutes: int = 30
     session_ttl_days: int = 14

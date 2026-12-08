@@ -1317,7 +1317,7 @@ Rules: no task starts before its blockers are `[x]`; parallel-safe work is limit
 - [x] **P1-27** E2E test: title → run → stream → explore → evidence. Accept: passes in CI against Compose.
 - [x] **P1-28** Renderer service: `BrowserBackend` interface with `http` and `playwright` backends; embedded-JSON extraction (`__NEXT_DATA__`, JSON-LD, XHR payloads); stored HTML snapshot hash. Accept: a JS-rendered page parses without DOM selectors.
 - [x] **P1-29** Coverage states (`ok`, `partial`, `blocked`, `not_authorized`, `skipped`) surfaced in the run UI. Accept: blocked sources are visible and never silently omitted.
-- [ ] **P1-30** (Optional, decision-gated) Vendor browser backend registered behind a per-domain allowlist, default off, `legal_basis` required, isolated container, fetch audit log. Accept: cannot be enabled without an allowlist entry and a recorded basis.
+- [x] **P1-30** (Optional, decision-gated) Vendor browser backend registered behind a per-domain allowlist, default off, `legal_basis` required, isolated container, fetch audit log. Accept: cannot be enabled without an allowlist entry and a recorded basis.
 - [x] **P1-31** Access matrix + per-source compliance rows for BMS, IMDb, Letterboxd, RT. Accept: every source has `license_status`, `robots_policy`, `tos_url`, `owner`, `reviewed_at`.
 - [x] **P1-32** BMS JSON discovery spike: identify whether reviews arrive as an XHR/embedded JSON payload; document endpoint shape, parameters, auth/consent requirements, and ToS position. Accept: written finding, no bulk pagination beyond what policy allows.
 - [ ] **P1-33** Partnership kit: methodology one-pager, data-protection note, request email, data-terms draft; outreach sent and outcomes logged. Accept: `docs/partners/*` complete; at least one request sent per priority source.
@@ -1546,7 +1546,7 @@ Verified on 2026-12-07 with `python3 scripts/verify_plan.py`.
 | Section numbering | Regex over `## N.` and `### N.M` headings | 0–22 contiguous, no duplicates |
 | Task IDs | Extract `**P*-**`, compare per phase | 114 tasks, no duplicates, no gaps |
 | Task distribution | Count per phase | P0 18 · P1 45 · P2 19 · P3 20 · P4 12 |
-| Checkboxes | One open/done box per task ID | 114/114 (100 done, 14 open) |
+| Checkboxes | One open/done box per task ID | 114/114 (101 done, 13 open) |
 | Acceptance clauses | Every task line contains `Accept:` | 114/114 |
 | Required topics | Keyword groups for 22 non-functional areas | All present |
 | Phase sections | Checklist section exists for P0–P4 | All present |
