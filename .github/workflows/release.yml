@@ -1,0 +1,40 @@
+name: release
+
+# Build images, generate SBOMs, sign with cosign (keyless OIDC) — P4-09.
+# Deploys must pass ops/verify-and-deploy.sh, which refuses unsigned images.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  id-token: write
+  packages: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: sigstore/cosign-installer@v3
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Generate SBOMs
+        run: |
+          pip install --quiet uv
+          uv sync --frozen --project backend
+          backend/.venv/bin/python scripts/generate_sbom.py --out sbom-backend.spdx.json
+      - name: Build backend image
+        run: docker build -t cineverity-backend:${{ github.ref_name }} backend
+      - name: Push image
+        run: docker push cineverity-backend:${{ github.ref_name }}
+      - name: Sign image (keyless)
+        run: cosign sign --yes cineverity-backend:${{ github.ref_name }}
+      - name: Upload SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: sbom-backend.spdx.json
