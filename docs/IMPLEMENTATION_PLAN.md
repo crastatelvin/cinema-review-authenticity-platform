@@ -1367,7 +1367,7 @@ Rules: no task starts before its blockers are `[x]`; parallel-safe work is limit
 - [x] **P3-07** Exports: CSV, Parquet, PDF report. Accept: PDF includes score, CI, coverage, top evidence.
 - [x] **P3-08** Public report pages `/r/[token]` with expiry. Accept: revocable, no PII.
 - [x] **P3-09** Datasets: versioned snapshots + DOI metadata. Accept: export imports back.
-- [ ] **P3-10** AI gateway + provider settings + chat tools. Accept: two providers work via one interface.
+- [x] **P3-10** AI gateway + provider settings + chat tools. Accept: two providers work via one interface.
 - [x] **P3-11** Audit log + admin views. Accept: sensitive actions recorded.
 - [ ] **P3-12** i18n EN/HI. Accept: all UI strings externalized.
 - [x] **P3-13** Billing/metering: plans, quotas, Stripe or invoice-only. Accept: plan limit enforced; metered usage exported.
@@ -1546,7 +1546,7 @@ Verified on 2026-12-07 with `python3 scripts/verify_plan.py`.
 | Section numbering | Regex over `## N.` and `### N.M` headings | 0–22 contiguous, no duplicates |
 | Task IDs | Extract `**P*-**`, compare per phase | 114 tasks, no duplicates, no gaps |
 | Task distribution | Count per phase | P0 18 · P1 45 · P2 19 · P3 20 · P4 12 |
-| Checkboxes | One open/done box per task ID | 114/114 (95 done, 19 open) |
+| Checkboxes | One open/done box per task ID | 114/114 (96 done, 18 open) |
 | Acceptance clauses | Every task line contains `Accept:` | 114/114 |
 | Required topics | Keyword groups for 22 non-functional areas | All present |
 | Phase sections | Checklist section exists for P0–P4 | All present |

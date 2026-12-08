@@ -14,10 +14,10 @@ export default function ChatInterface() {
   async function send() {
     setReply([]);
     setLoading(true);
-    const res = await fetch(`${API_BASE}/api/chat`, {
+    const res = await fetch(`${API_BASE}/api/v1/chat/stream`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message, job_id: jobId ? Number(jobId) : undefined })
+      body: JSON.stringify({ message, run_id: jobId ? Number(jobId) : undefined })
     });
     if (!res.body) {
       setLoading(false);

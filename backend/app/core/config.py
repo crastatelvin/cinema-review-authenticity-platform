@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     stripe_secret_key: str = ""
     # Data residency (P3-19, ADR 0001): deployment region pin, e.g. "in" / "ap-south-1".
     data_residency_region: str = ""
+    # AI gateway (P3-10): JSON list of OpenAI-compatible providers:
+    # [{"name": "openai", "base_url": "https://api.openai.com/v1", "api_key": "...", "model": "gpt-4o-mini"}]
+    ai_providers_json: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

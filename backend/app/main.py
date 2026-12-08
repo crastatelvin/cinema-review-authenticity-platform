@@ -12,6 +12,7 @@ from app.api.routes.analyze import router as analyze_router
 from app.api.routes.annotations import router as annotations_router
 from app.api.routes.api_keys import router as api_keys_router
 from app.api.routes.auth import router as auth_router
+from app.api.routes.chat_v1 import router as chat_v1_router
 from app.api.routes.billing import router as billing_router
 from app.api.routes.datasets import router as datasets_router
 from app.api.routes.chat import router as chat_router
@@ -90,6 +91,7 @@ app.include_router(webhooks_router)
 app.include_router(monitors_router)
 app.include_router(datasets_router)
 app.include_router(billing_router)
+app.include_router(chat_v1_router, dependencies=[Depends(require_api_key)])
 app.include_router(status_router)
 app.include_router(admin_router)
 app.include_router(reports_router)
