@@ -11,11 +11,16 @@ from fastapi.testclient import TestClient
 from app.main import app
 
 
-def test_health_endpoint() -> None:
+def test_health_endpoint(factory, monkeypatch) -> None:
+    import app.db.session as session_module
+
+    monkeypatch.setattr(session_module, "SessionLocal", factory)
     client = TestClient(app)
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    body = response.json()
+    assert body["status"] == "ok"
+    assert body["checks"]["database"] == "ok"
 
 
 def test_analyze_requires_api_key() -> None:

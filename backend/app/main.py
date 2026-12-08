@@ -39,7 +39,8 @@ if _secret_problems:
     raise RuntimeError("Refusing to start in production: " + "; ".join(_secret_problems))
 for _warning in validate_startup_config(settings):
     logger.warning("startup_config_warning", detail=_warning)
-sentry_sdk.init(dsn=None, traces_sample_rate=0.0)
+if settings.sentry_dsn:
+    sentry_sdk.init(dsn=settings.sentry_dsn, traces_sample_rate=settings.sentry_traces_sample_rate)
 
 app = FastAPI(title=settings.app_name)
 app.state.limiter = limiter

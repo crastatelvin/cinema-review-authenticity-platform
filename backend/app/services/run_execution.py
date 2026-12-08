@@ -916,6 +916,12 @@ def execute_run(run_id: int) -> str:
             )
             _dispatch_webhook(db, run, "run.completed", {"run_id": run.id, "status": "completed", "reviews": len(rows)})
             try:
+                from app.core.metrics import record_run_terminal
+
+                record_run_terminal("completed", reviews=len(rows))
+            except Exception:
+                pass
+            try:
                 if run.org_id is not None:
                     from app.db.models import ProductEvent
 
@@ -958,4 +964,10 @@ def execute_run(run_id: int) -> str:
             db.commit()
             emitter.emit("run.failed", {"error": str(exc)})
             _dispatch_webhook(db, run, "run.failed", {"run_id": run.id, "status": "failed", "error": str(exc)})
+            try:
+                from app.core.metrics import record_run_terminal
+
+                record_run_terminal("failed")
+            except Exception:
+                pass
             return "failed"

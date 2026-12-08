@@ -1,0 +1,60 @@
+# Cineverity alert rules (P4-03). Load with Prometheus rule_files.
+# Metric names come from prometheus-fastapi-instrumentator defaults
+# exposed (authenticated) at /metrics; verify with a scrape before paging.
+groups:
+  - name: cineverity-api
+    rules:
+      - alert: ApiHighErrorRate
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[5m]))
+          / clamp_min(sum(rate(http_requests_total[5m])), 1) > 0.05
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "API 5xx rate above 5% for 5m"
+          runbook: "docs/runbooks.md#api-5xx-spike"
+
+      - alert: ApiReadLatencyP95
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(http_request_duration_highres_seconds_bucket[5m])) by (le)) > 0.3
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "API read p95 latency above 300ms for 10m (SLO §16.1)"
+          runbook: "docs/runbooks.md#latency-regression"
+
+      - alert: ApiWriteLatencyP95
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(http_request_duration_highres_seconds_bucket[5m])) by (le, method)) > 0.5
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "API write p95 latency above 500ms for 10m (SLO §16.1)"
+          runbook: "docs/runbooks.md#latency-regression"
+
+      - alert: TargetDown
+        expr: up{job="cineverity-backend"} == 0
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: "Cineverity backend scrape target down"
+          runbook: "docs/runbooks.md#backend-down"
+
+  - name: cineverity-runs
+    rules:
+      - alert: RunFailureSpike
+        expr: |
+          sum(rate(cineverity_run_terminal_total{outcome="failed"}[15m]))
+          / clamp_min(sum(rate(cineverity_run_terminal_total[15m])), 1) > 0.25
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Over 25% of runs failing over 15m"
+          runbook: "docs/runbooks.md#run-failure-spike"

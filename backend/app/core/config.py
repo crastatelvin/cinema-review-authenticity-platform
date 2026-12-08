@@ -64,6 +64,10 @@ class Settings(BaseSettings):
     # AI gateway (P3-10): JSON list of OpenAI-compatible providers:
     # [{"name": "openai", "base_url": "https://api.openai.com/v1", "api_key": "...", "model": "gpt-4o-mini"}]
     ai_providers_json: str = ""
+    # Observability (P4-03): empty DSN disables Sentry; sample rate applies
+    # only when a DSN is configured.
+    sentry_dsn: str = ""
+    sentry_traces_sample_rate: float = 0.1
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
