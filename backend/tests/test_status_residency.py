@@ -12,6 +12,10 @@ REPO = Path(__file__).resolve().parents[2]
 
 def test_status_endpoint_shape(factory, monkeypatch):
     monkeypatch.setattr("app.db.session.SessionLocal", factory)
+    # Status payload is cached (P4-02); reset so this test computes fresh.
+    from app.api.routes import status as status_module
+
+    status_module._STATUS_CACHE.update({"value": None, "at": 0.0})
     client = TestClient(app, raise_server_exceptions=False)
     response = client.get("/api/v1/status")
     assert response.status_code == 200
