@@ -120,6 +120,17 @@ async def create_run(
                 org_id = primary_org_id(db, current_user.id)
         except Exception:
             org_id = None
+        if org_id is not None:
+            from app.services.billing import plan_limit_exceeded
+
+            if plan_limit_exceeded(db, org_id):
+                return problem(
+                    429,
+                    "PLAN_LIMIT_EXCEEDED",
+                    "Daily run limit for this organization's plan reached. Upgrade the plan to continue.",
+                    instance="/api/v1/runs",
+                    retryable=True,
+                )
         run = Run(
             title_id=title.id if title else None,
             org_id=org_id,

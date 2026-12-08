@@ -44,6 +44,10 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_from: str = "cineverity@localhost"
     email_outbox_path: str = ""
+    # Billing (P3-13): empty key => checkout endpoint returns 501.
+    stripe_secret_key: str = ""
+    # Data residency (P3-19, ADR 0001): deployment region pin, e.g. "in" / "ap-south-1".
+    data_residency_region: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

@@ -375,6 +375,7 @@ class Org(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     name: Mapped[str] = mapped_column(String(256))
     slug: Mapped[str] = mapped_column(String(128), unique=True, index=True)
+    plan: Mapped[str] = mapped_column(String(32), default="free")  # free|pro|team (P3-13)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 

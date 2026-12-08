@@ -12,6 +12,7 @@ from app.api.routes.analyze import router as analyze_router
 from app.api.routes.annotations import router as annotations_router
 from app.api.routes.api_keys import router as api_keys_router
 from app.api.routes.auth import router as auth_router
+from app.api.routes.billing import router as billing_router
 from app.api.routes.datasets import router as datasets_router
 from app.api.routes.chat import router as chat_router
 from app.api.routes.health import router as health_router
@@ -20,6 +21,7 @@ from app.api.routes.monitors import router as monitors_router
 from app.api.routes.orgs import router as orgs_router
 from app.api.routes.reports import router as reports_router
 from app.api.routes.runs import router as runs_router
+from app.api.routes.status import router as status_router
 from app.api.routes.webhooks import router as webhooks_router
 from app.api.routes.titles import router as titles_router
 from app.core.config import settings
@@ -87,6 +89,8 @@ app.include_router(api_keys_router)
 app.include_router(webhooks_router)
 app.include_router(monitors_router)
 app.include_router(datasets_router)
+app.include_router(billing_router)
+app.include_router(status_router)
 app.include_router(admin_router)
 app.include_router(reports_router)
 
