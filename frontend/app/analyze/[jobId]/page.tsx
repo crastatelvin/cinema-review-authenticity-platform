@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
+import { Spinner } from "@astryxdesign/core/Spinner";
 import { getAnalysis, getRun } from "../../../lib/api";
 import { useRunEvents } from "../../../lib/useRunEvents";
 import AnalysisDashboard from "../../../components/AnalysisDashboard";
 import ReviewExplorer from "../../../components/ReviewExplorer";
 import RunDashboard, { type V2Run } from "../../../components/RunDashboard";
+import { ErrorBanner } from "../../../components/ui";
 
 export default function AnalyzePage() {
   const { jobId: jobIdParam } = useParams<{ jobId: string }>();
@@ -77,15 +79,19 @@ export default function AnalyzePage() {
   if (result) return <AnalysisDashboard data={result} />;
 
   return (
-    <main className="container" style={{ padding: "36px 0 64px" }}>
-      <section className="panel" style={{ padding: 24 }}>
-        <h2 style={{ marginTop: 0 }}>Analysis Job #{jobId}</h2>
-        <p className="muted">Status: {status}{connected ? " · live" : ""}</p>
-        {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
-        {!error && status !== "completed" ? (
-          <p className="muted">Running dynamic checks. This page auto-refreshes until results are ready.</p>
-        ) : null}
+    <main className="container cv-main">
+      <section className="aurora glass gold-ring" style={{ padding: 34, textAlign: "center" }}>
+        <div style={{ position: "relative", zIndex: 1, display: "grid", justifyItems: "center", gap: 14 }}>
+          <div className="eyebrow">Analysis in progress</div>
+          <h2 style={{ margin: 0, fontSize: "clamp(24px,3.4vw,38px)" }}>Analysis Job #{jobId}</h2>
+          <Spinner size="xl" label={connected ? "Live updates connected" : undefined} />
+          <p className="muted" style={{ margin: 0 }}>Status: {status}{connected ? " · live" : ""}</p>
+          {!error && status !== "completed" ? (
+            <p className="muted" style={{ margin: 0 }}>Running dynamic checks. This page auto-refreshes until results are ready.</p>
+          ) : null}
+        </div>
       </section>
+      <ErrorBanner message={error} />
     </main>
   );
 }

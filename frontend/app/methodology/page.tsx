@@ -1,3 +1,6 @@
+import { PageHero } from "../../components/ui";
+import { Reveal } from "../../lib/motion";
+
 export const metadata = {
   title: "Methodology — Cineverity",
   description: "How Cineverity measures review-authenticity risk: signals, scoring, calibration, coverage and limitations (v1.0).",
@@ -18,57 +21,73 @@ const SIGNALS: Array<[string, string, string]> = [
   ["S12", "Coordination graph", "platform"],
 ];
 
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <Reveal>
+      <section className="glass" style={{ padding: 26, marginTop: 16 }}>
+        <div className="eyebrow" style={{ marginBottom: 10 }}>{title}</div>
+        <div style={{ lineHeight: 1.75 }}>{children}</div>
+      </section>
+    </Reveal>
+  );
+}
+
 export default function MethodologyPage() {
   return (
-    <main className="container" style={{ padding: "36px 0 64px", maxWidth: 860 }}>
-      <h1>Methodology</h1>
-      <p className="muted">Version 1.0 · 2026-12-07 · Cite as: Cineverity Methodology v1.0 (2026-12-07)</p>
+    <main className="container cv-main" style={{ maxWidth: 900 }}>
+      <PageHero
+        eyebrow="Methodology v1.0"
+        title="Methodology"
+        lead="Cite as: Cineverity Methodology v1.0 (2026-12-07) · Version 1.0 · 2026-12-07"
+      />
 
-      <section className="panel" style={{ padding: 18, marginTop: 16 }}>
-        <h2 style={{ marginTop: 0 }}>The question</h2>
-        <p>
+      <Section title="The question">
+        <p style={{ margin: 0 }}>
           For a film, Cineverity estimates review-authenticity risk (0–100): the likelihood that
           review activity shows signs of coordination or manufacture rather than independent
           opinion. It is a prioritisation signal with evidence — never a proof about any
           individual reviewer.
         </p>
-      </section>
+      </Section>
 
-      <section className="panel" style={{ padding: 18, marginTop: 14 }}>
-        <h2 style={{ marginTop: 0 }}>Signals</h2>
-        <table>
-          <thead>
-            <tr><th>ID</th><th>Signal</th><th>Level</th></tr>
-          </thead>
-          <tbody>
-            {SIGNALS.map(([id, name, level]) => (
-              <tr key={id}><td>{id}</td><td>{name}</td><td>{level}</td></tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
+      <Section title="Signals">
+        <div style={{ overflowX: "auto" }}>
+          <table className="cv-table">
+            <thead>
+              <tr><th>ID</th><th>Signal</th><th>Level</th></tr>
+            </thead>
+            <tbody>
+              {SIGNALS.map(([id, name, level]) => (
+                <tr key={id}>
+                  <td><strong className="gold-text">{id}</strong></td>
+                  <td>{name}</td>
+                  <td className="muted">{level}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Section>
 
-      <section className="panel" style={{ padding: 18, marginTop: 14 }}>
-        <h2 style={{ marginTop: 0 }}>Scoring</h2>
-        <p>
+      <Section title="Scoring">
+        <p style={{ marginTop: 0 }}>
           Per-review risk is a coverage-aware weighted mean: weights renormalize over available
           signals only — missing data widens uncertainty, it never counts as clean. Below 30
           scored reviews (or under 50% coverage) the verdict is
           <em> insufficient coverage</em> and no point estimate is published. Confidence intervals
           come from an author-cluster bootstrap (1,000 seeded resamples).
         </p>
-        <p>Bands: 0–24 low · 25–44 moderate · 45–64 elevated · 65–100 high.</p>
-      </section>
+        <p style={{ marginBottom: 0 }}>Bands: 0–24 low · 25–44 moderate · 45–64 elevated · 65–100 high.</p>
+      </Section>
 
-      <section className="panel" style={{ padding: 18, marginTop: 14 }}>
-        <h2 style={{ marginTop: 0 }}>Limitations</h2>
-        <ul>
+      <Section title="Limitations">
+        <ul style={{ margin: 0, paddingLeft: 20, display: "grid", gap: 8 }}>
           <li>Indian platform coverage is partial by necessity: BookMyShow and IMDb are partner/corpus-gated.</li>
           <li>v1 models are trained on synthetic silver labels; human-labeled training supersedes them (see /benchmark caveat).</li>
           <li>Coordination signals can false-positive on genuine fan enthusiasm — hence risk bands with evidence, not verdicts.</li>
         </ul>
-        <p className="muted">Full text: docs/methodology.md in the project repository.</p>
-      </section>
+        <p className="muted" style={{ marginBottom: 0, marginTop: 14 }}>Full text: docs/methodology.md in the project repository.</p>
+      </Section>
     </main>
   );
 }

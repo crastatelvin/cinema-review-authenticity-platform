@@ -10,12 +10,16 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@astryxdesign/core": "^0.7.20",
+    "@astryxdesign/theme-gothic": "^0.7.20",
+    "@stylexjs/stylex": "^0.19.2",
     "next": "^15.5.29",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "recharts": "^2.15.4"
   },
   "devDependencies": {
+    "@astryxdesign/cli": "^0.7.20",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@types/node": "25.6.0",

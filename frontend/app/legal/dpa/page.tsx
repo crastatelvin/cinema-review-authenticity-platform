@@ -1,3 +1,4 @@
+import { PageHero } from "../../../components/ui";
 export const metadata = {
   title: "Data Processing Addendum — Cineverity",
   description: "Cineverity DPA summary: processor role, sub-processors, retention, and breach notification.",
@@ -5,11 +6,10 @@ export const metadata = {
 
 export default function DpaPage() {
   return (
-    <main className="container" style={{ padding: "36px 0 64px", maxWidth: 860 }}>
-      <h1>Data Processing Addendum</h1>
-      <p className="muted">Last updated: 2026-12-08</p>
+    <main className="container cv-main" style={{ maxWidth: 900 }}>
+      <PageHero eyebrow="Legal" title="Data Processing Addendum" lead="Processor commitments, residency, and incident notification. · Last updated: 2026-12-08" />
 
-      <section className="panel" style={{ padding: 18, marginTop: 16 }}>
+      <section className="glass" style={{ padding: 26, marginTop: 16, lineHeight: 1.75 }}>
         <h2 style={{ marginTop: 0 }}>Roles</h2>
         <p>
           For account and organisation data you provide, you are the controller and Cineverity is
@@ -18,7 +18,7 @@ export default function DpaPage() {
         </p>
       </section>
 
-      <section className="panel" style={{ padding: 18, marginTop: 14 }}>
+      <section className="glass" style={{ padding: 26, marginTop: 14, lineHeight: 1.75 }}>
         <h2 style={{ marginTop: 0 }}>Processing commitments</h2>
         <ul>
           <li>Process personal data only on documented instructions / for the service.</li>
@@ -28,7 +28,7 @@ export default function DpaPage() {
         </ul>
       </section>
 
-      <section className="panel" style={{ padding: 18, marginTop: 14 }}>
+      <section className="glass" style={{ padding: 26, marginTop: 14, lineHeight: 1.75 }}>
         <h2 style={{ marginTop: 0 }}>Sub-processors</h2>
         <p>
           Infrastructure hosting, email delivery (SMTP), and — only when configured and opted in —
@@ -37,7 +37,7 @@ export default function DpaPage() {
         </p>
       </section>
 
-      <section className="panel" style={{ padding: 18, marginTop: 14 }}>
+      <section className="glass" style={{ padding: 26, marginTop: 14, lineHeight: 1.75 }}>
         <h2 style={{ marginTop: 0 }}>Incident notification</h2>
         <p>
           Confirmed personal-data breaches affecting your organisation will be notified without

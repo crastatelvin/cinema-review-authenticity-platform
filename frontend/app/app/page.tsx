@@ -2,8 +2,13 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Table, pixel } from "@astryxdesign/core/Table";
+import { Badge } from "@astryxdesign/core/Badge";
+import { Button } from "@astryxdesign/core/Button";
 import { listRuns } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
+import { ErrorBanner, LoadingRows } from "../../components/ui";
+import { Reveal } from "../../lib/motion";
 
 type RunRow = {
   run_id: number;
@@ -15,6 +20,13 @@ type RunRow = {
   coverage_status: string | null;
   created_at: string | null;
 };
+
+function bandVariant(band: string | null): "error" | "warning" | "success" | "neutral" {
+  if (band === "high" || band === "critical") return "error";
+  if (band === "elevated" || band === "moderate") return "warning";
+  if (band === "low") return "success";
+  return "neutral";
+}
 
 export default function DashboardPage() {
   const { t } = useI18n();
@@ -46,59 +58,80 @@ export default function DashboardPage() {
   }, []);
 
   return (
-    <main className="container" style={{ padding: "28px 0 64px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <h1 style={{ margin: 0 }}>{t("dashboard.title")}</h1>
-        <Link className="btn btn-primary" href="/app/new">{t("dashboard.new_run")}</Link>
-      </div>
+    <main className="container cv-main">
+      <Reveal>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 16, flexWrap: "wrap", marginBottom: 8 }}>
+          <div>
+            <div className="eyebrow">{t("nav.dashboard")}</div>
+            <h1 style={{ margin: "10px 0 0", fontSize: "clamp(30px,4.4vw,46px)" }}>{t("dashboard.title")}</h1>
+          </div>
+          <Link href="/app/new">
+            <Button label={t("dashboard.new_run")} variant="primary" size="lg" />
+          </Link>
+        </div>
+      </Reveal>
 
-      {error ? <p className="error-text">{error}</p> : null}
-      {loading ? <p className="muted">{t("common.loading")}</p> : null}
+      <ErrorBanner message={error} />
+      {loading ? <LoadingRows count={4} /> : null}
 
       {!loading && runs.length === 0 && !error ? (
-        <section className="panel" style={{ padding: 18, marginTop: 18 }}>
-          <p className="muted" style={{ margin: 0 }}>{t("dashboard.empty")}</p>
-        </section>
+        <div className="glass gold-ring" style={{ padding: 36, textAlign: "center", marginTop: 20 }}>
+          <div className="gold-text" style={{ fontSize: 34, fontWeight: 800 }}>◆</div>
+          <p className="muted" style={{ margin: "10px 0 18px" }}>{t("dashboard.empty")}</p>
+          <Link href="/app/new">
+            <Button label={t("dashboard.new_run")} variant="primary" />
+          </Link>
+        </div>
       ) : null}
 
       {runs.length > 0 ? (
-        <section className="panel" style={{ padding: 18, marginTop: 18, overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 640 }}>
-            <thead>
-              <tr>
-                <th style={{ textAlign: "left", padding: "8px 6px" }}>ID</th>
-                <th style={{ textAlign: "left", padding: "8px 6px" }}>Input</th>
-                <th style={{ textAlign: "left", padding: "8px 6px" }}>{t("dashboard.risk")}</th>
-                <th style={{ textAlign: "left", padding: "8px 6px" }}>{t("dashboard.band")}</th>
-                <th style={{ textAlign: "left", padding: "8px 6px" }}>{t("dashboard.coverage")}</th>
-                <th style={{ textAlign: "left", padding: "8px 6px" }}>{t("dashboard.created")}</th>
-                <th style={{ textAlign: "left", padding: "8px 6px" }} />
-              </tr>
-            </thead>
-            <tbody>
-              {runs.map((run) => (
-                <tr key={run.run_id} style={{ borderTop: "1px solid var(--border)" }}>
-                  <td style={{ padding: "10px 6px" }}>{run.run_id}</td>
-                  <td style={{ padding: "10px 6px", maxWidth: 340, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={run.input_value}>
-                    {run.input_value} <span className="muted">({run.status})</span>
-                  </td>
-                  <td style={{ padding: "10px 6px" }}>{run.risk_overall ?? "—"}</td>
-                  <td style={{ padding: "10px 6px" }}>{run.band ?? "—"}</td>
-                  <td style={{ padding: "10px 6px" }}>{run.coverage_status ?? "—"}</td>
-                  <td style={{ padding: "10px 6px" }}>{run.created_at ? new Date(run.created_at).toLocaleString() : "—"}</td>
-                  <td style={{ padding: "10px 6px" }}>
-                    <Link className="btn btn-secondary" href={`/analyze/${run.run_id}`}>{t("dashboard.view")}</Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
-            <button type="button" className="btn" disabled={offset === 0 || loading} onClick={() => void load(Math.max(0, offset - LIMIT))}>←</button>
-            <span className="muted">{offset + 1}–{Math.min(offset + LIMIT, total)} / {total}</span>
-            <button type="button" className="btn" disabled={offset + LIMIT >= total || loading} onClick={() => void load(offset + LIMIT)}>→</button>
-          </div>
-        </section>
+        <Reveal>
+          <section className="glass" style={{ padding: 20, marginTop: 20, overflowX: "auto" }}>
+            <Table<RunRow>
+              data={runs}
+              idKey="run_id"
+              density="balanced"
+              hasHover
+              columns={[
+                { key: "run_id", header: "ID", width: pixel(48) },
+                {
+                  key: "input_value",
+                  header: "Input",
+                  width: pixel(360),
+                  renderCell: (run: RunRow) => (
+                    <Link href={`/analyze/${run.run_id}`} style={{ color: "inherit", fontWeight: 600 }}>
+                      {run.input_value}
+                    </Link>
+                  ),
+                },
+                { key: "status", header: "Status", width: pixel(118), renderCell: (run: RunRow) => <Badge variant={run.status === "completed" ? "success" : run.status === "failed" ? "error" : "info"} label={run.status} /> },
+                {
+                  key: "risk_overall",
+                  header: t("dashboard.risk"), width: pixel(64),
+                  renderCell: (run: RunRow) =>
+                    run.risk_overall != null ? <strong className="gold-text">{Math.round(run.risk_overall)}</strong> : "—",
+                },
+                { key: "band", header: t("dashboard.band"), width: pixel(118), renderCell: (run: RunRow) => (run.band ? <Badge variant={bandVariant(run.band)} label={run.band} /> : "—") },
+                { key: "coverage_status", header: t("dashboard.coverage"), width: pixel(120), renderCell: (run: RunRow) => run.coverage_status ?? "—" },
+                { key: "created_at", header: t("dashboard.created"), width: pixel(158), renderCell: (run: RunRow) => (run.created_at ? new Date(run.created_at).toLocaleString() : "—") },
+                {
+                  key: "view",
+                  header: "", width: pixel(86),
+                  renderCell: (run: RunRow) => (
+                    <Link href={`/analyze/${run.run_id}`}>
+                      <Button label={t("dashboard.view")} variant="secondary" size="sm" />
+                    </Link>
+                  ),
+                },
+              ]}
+            />
+            <div style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 16 }}>
+              <Button label="←" variant="secondary" size="sm" isDisabled={offset === 0 || loading} onClick={() => void load(Math.max(0, offset - LIMIT))} />
+              <span className="muted" style={{ fontSize: 13 }}>{offset + 1}–{Math.min(offset + LIMIT, total)} / {total}</span>
+              <Button label="→" variant="secondary" size="sm" isDisabled={offset + LIMIT >= total || loading} onClick={() => void load(offset + LIMIT)} />
+            </div>
+          </section>
+        </Reveal>
       ) : null}
     </main>
   );

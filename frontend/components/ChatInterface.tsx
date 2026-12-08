@@ -1,6 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { Button } from "@astryxdesign/core/Button";
+import { PageHero } from "./ui";
+import { Reveal } from "../lib/motion";
 
 // Server-side proxy; see lib/api.ts (P0-08). No keys in the client bundle.
 const API_BASE = "/api/backend";
@@ -40,40 +44,55 @@ export default function ChatInterface() {
   }
 
   return (
-    <main className="container" style={{ padding: "36px 0 64px" }}>
-      <section className="panel" style={{ padding: 20 }}>
-        <h2 style={{ marginTop: 0 }}>AI Explanation Chat</h2>
-        <p className="muted">
-          Ask follow-up questions. Add `job id` for context-aware explanation of a completed analysis.
-        </p>
+    <main className="container cv-main">
+      <PageHero
+        eyebrow="AI Explanation"
+        title="AI Explanation Chat"
+        lead="Ask follow-up questions. Add a job id for context-aware explanation of a completed analysis — answers cite stored aggregates, never recompute scores."
+      />
 
-        <div style={{ display: "grid", gap: 10, marginBottom: 10 }}>
-          <input
-            className="input"
-            value={jobId}
-            onChange={(e) => setJobId(e.target.value)}
-            placeholder="Optional job id (e.g. 5)"
+      <Reveal>
+        <section className="glass gold-ring" style={{ padding: 24 }}>
+          <div style={{ display: "grid", gap: 14, marginBottom: 16 }}>
+            <TextInput
+              label="Job / run id (optional)"
+              value={jobId}
+              onChange={(value) => setJobId(value)}
+              placeholder="Optional job id (e.g. 5)"
+              width="100%"
+            />
+            <TextInput
+              label="Your question"
+              value={message}
+              onChange={(value) => setMessage(value)}
+              placeholder="Ask why this movie looks suspicious..."
+              width="100%"
+              onEnter={() => { if (message.trim() && !loading) void send(); }}
+            />
+          </div>
+          <Button
+            label={loading ? "Streaming..." : "Send"}
+            variant="primary"
+            size="lg"
+            onClick={() => void send()}
+            isLoading={loading}
+            isDisabled={loading || !message.trim()}
           />
-          <input
-            className="input"
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            placeholder="Ask why this movie looks suspicious..."
-          />
-        </div>
-        <button className="btn btn-primary" onClick={send} disabled={loading || !message.trim()}>
-          {loading ? "Streaming..." : "Send"}
-        </button>
-      </section>
+        </section>
+      </Reveal>
 
-      <section className="panel" style={{ marginTop: 14, padding: 20, minHeight: 180 }}>
-        <h4 style={{ marginTop: 0 }}>Live Response</h4>
-        {reply.length ? (
-          <p style={{ lineHeight: 1.75 }}>{reply.join(" ")}</p>
-        ) : (
-          <p className="muted">No response yet. Send a message to start streaming output.</p>
-        )}
-      </section>
+      <Reveal delayClass="reveal-d1">
+        <section className="glass" style={{ marginTop: 16, padding: 24, minHeight: 190 }}>
+          <div className="eyebrow" style={{ marginBottom: 12 }}>Live Response</div>
+          {reply.length ? (
+            <p style={{ lineHeight: 1.8, margin: 0, animation: "cv-page-in .5s ease both" }}>{reply.join(" ")}</p>
+          ) : loading ? (
+            <p className="typing-dots" aria-label="Streaming"><span /><span /><span /></p>
+          ) : (
+            <p className="muted" style={{ margin: 0 }}>No response yet. Send a message to start streaming output.</p>
+          )}
+        </section>
+      </Reveal>
     </main>
   );
 }

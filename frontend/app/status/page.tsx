@@ -1,10 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Badge } from "@astryxdesign/core/Badge";
+import { PageHero, LoadingRows } from "../../components/ui";
+import { Reveal } from "../../lib/motion";
 
 interface StatusBody {
   status: string;
   components: Record<string, string>;
+}
+
+function stateVariant(state: string): "success" | "error" | "warning" {
+  if (state === "ok") return "success";
+  if (state === "down") return "error";
+  return "warning";
 }
 
 export default function StatusPage() {
@@ -32,26 +41,47 @@ export default function StatusPage() {
   }, []);
 
   return (
-    <main className="container" style={{ padding: "36px 0 64px" }}>
-      <h1>System status</h1>
+    <main className="container cv-main" style={{ maxWidth: 860 }}>
+      <PageHero
+        eyebrow="System Status"
+        title="System status"
+        lead={
+          data
+            ? `Overall: ${data.status}`
+            : error || "Checking…"
+        }
+      />
       {error ? <p className="muted">{error}</p> : null}
       {data ? (
-        <section className="panel" style={{ padding: 18 }}>
-          <p>
-            Overall: <strong>{data.status}</strong>
-          </p>
-          <ul>
-            {Object.entries(data.components).map(([name, state]) => (
-              <li key={name} className="muted">
-                {name}: {state}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : (
-        <p className="muted">Checking…</p>
-      )}
-      <p className="muted" style={{ marginTop: 16 }}>
+        <Reveal>
+          <section className="glass gold-ring" style={{ padding: 26 }}>
+            <p style={{ marginTop: 0, fontSize: 18 }}>
+              Overall: <strong className={data.status === "ok" ? "gold-text" : undefined}>{data.status}</strong>
+            </p>
+            <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 12 }}>
+              {Object.entries(data.components).map(([name, state]) => (
+                <li key={name} className="glass lift" style={{ padding: "15px 18px", display: "flex", alignItems: "center", gap: 14 }}>
+                  <span
+                    className="pulse-dot"
+                    aria-hidden
+                    style={{
+                      color: state === "ok" ? "var(--good)" : state === "down" ? "var(--bad)" : "var(--warn)",
+                      background: state === "ok" ? "var(--good)" : state === "down" ? "var(--bad)" : "var(--warn)",
+                    }}
+                  />
+                  <span style={{ fontWeight: 650, textTransform: "capitalize" }}>{name}</span>
+                  <span style={{ marginLeft: "auto" }}>
+                    <Badge variant={stateVariant(state)} label={state} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </Reveal>
+      ) : !error ? (
+        <LoadingRows count={3} />
+      ) : null}
+      <p className="muted" style={{ marginTop: 18, textAlign: "center" }}>
         Incident communication template: docs/status-incident-template.md in the repository.
       </p>
     </main>

@@ -1,3 +1,4 @@
+import { PageHero } from "../../../components/ui";
 export const metadata = {
   title: "Privacy Policy — Cineverity",
   description: "How Cineverity handles account data, review data, author identifiers, and retention.",
@@ -5,11 +6,10 @@ export const metadata = {
 
 export default function PrivacyPage() {
   return (
-    <main className="container" style={{ padding: "36px 0 64px", maxWidth: 860 }}>
-      <h1>Privacy Policy</h1>
-      <p className="muted">Last updated: 2026-12-08</p>
+    <main className="container cv-main" style={{ maxWidth: 900 }}>
+      <PageHero eyebrow="Legal" title="Privacy Policy" lead="How account and review data are handled, retained, and protected. · Last updated: 2026-12-08" />
 
-      <section className="panel" style={{ padding: 18, marginTop: 16 }}>
+      <section className="glass" style={{ padding: 26, marginTop: 16, lineHeight: 1.75 }}>
         <h2 style={{ marginTop: 0 }}>Account data</h2>
         <p>
           We store your email address and magic-link session records to authenticate you.
@@ -18,7 +18,7 @@ export default function PrivacyPage() {
         </p>
       </section>
 
-      <section className="panel" style={{ padding: 18, marginTop: 14 }}>
+      <section className="glass" style={{ padding: 26, marginTop: 14, lineHeight: 1.75 }}>
         <h2 style={{ marginTop: 0 }}>Review data</h2>
         <ul>
           <li>Only public, logged-out review content or data provided under agreement is collected.</li>
@@ -28,7 +28,7 @@ export default function PrivacyPage() {
         </ul>
       </section>
 
-      <section className="panel" style={{ padding: 18, marginTop: 14 }}>
+      <section className="glass" style={{ padding: 26, marginTop: 14, lineHeight: 1.75 }}>
         <h2 style={{ marginTop: 0 }}>AI features</h2>
         <p>
           The optional AI assistant explains stored analyses through tools. Review text is not sent
@@ -37,7 +37,7 @@ export default function PrivacyPage() {
         </p>
       </section>
 
-      <section className="panel" style={{ padding: 18, marginTop: 14 }}>
+      <section className="glass" style={{ padding: 26, marginTop: 14, lineHeight: 1.75 }}>
         <h2 style={{ marginTop: 0 }}>Your rights</h2>
         <p>
           You may request access, correction, or deletion of your account data, and may opt out of

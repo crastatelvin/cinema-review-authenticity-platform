@@ -1,3 +1,9 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Badge } from "@astryxdesign/core/Badge";
+import { AnimatedBar, Reveal } from "../lib/motion";
+
 interface PlatformResult {
   risk: number | null;
   band: string | null;
@@ -37,72 +43,139 @@ export interface V2Run {
   stages?: StageRow[];
 }
 
+function bandVariant(band: string | null): "error" | "warning" | "info" | "success" | "neutral" {
+  if (band === "high" || band === "critical") return "error";
+  if (band === "elevated" || band === "moderate") return "warning";
+  if (band === "low") return "success";
+  return "neutral";
+}
+
+function RiskGauge({ value }: { value: number }) {
+  const [fill, setFill] = useState(0);
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => setFill(Math.max(0, Math.min(100, value))));
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  const size = 170;
+  const stroke = 12;
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const half = c / 2;
+  const tone = value >= 65 ? "var(--bad)" : value >= 40 ? "var(--warn)" : value >= 20 ? "var(--info)" : "var(--good)";
+  return (
+    <svg width={size} height={size / 2 + stroke} viewBox={`0 0 ${size} ${size / 2 + stroke}`} aria-hidden style={{ display: "block", margin: "0 auto" }}>
+      <path d={`M ${stroke} ${size / 2} A ${r} ${r} 0 0 1 ${size - stroke} ${size / 2}`} fill="none" stroke="rgba(255,255,255,.09)" strokeWidth={stroke} strokeLinecap="round" />
+      <path
+        d={`M ${stroke} ${size / 2} A ${r} ${r} 0 0 1 ${size - stroke} ${size / 2}`}
+        fill="none" stroke={tone} strokeWidth={stroke} strokeLinecap="round"
+        strokeDasharray={`${half} ${c}`} strokeDashoffset={half - (half * fill) / 100}
+        style={{ transition: "stroke-dashoffset 1.5s cubic-bezier(.22,.9,.32,1)", filter: `drop-shadow(0 0 10px ${tone}77)` }}
+      />
+    </svg>
+  );
+}
+
 export default function RunDashboard({ run }: { run: V2Run }) {
   const aggregation = run.stats?.aggregation ?? null;
   const coverage = run.stats?.coverage;
   const risk = aggregation?.risk_overall ?? null;
+  const platforms = aggregation ? Object.entries(aggregation.platforms) : [];
 
   return (
-    <main className="container" style={{ padding: "36px 0 64px" }}>
-      <h2 style={{ marginTop: 0 }}>Run #{run.run_id}</h2>
-      <p className="muted" style={{ marginTop: -8 }}>
-        {run.input_value} · status: {run.status}
-        {coverage ? ` · coverage: ${coverage.status}` : ""}
-      </p>
+    <main className="container cv-main">
+      <Reveal>
+        <div style={{ marginBottom: 22 }}>
+          <div className="eyebrow" style={{ marginBottom: 8 }}>Analysis Run</div>
+          <h2 style={{ margin: "0 0 8px", fontSize: "clamp(28px,4vw,42px)" }}>Run #{run.run_id}</h2>
+          <p className="muted" style={{ margin: 0, wordBreak: "break-all" }}>
+            {run.input_value} · status: {run.status}
+            {coverage ? ` · coverage: ${coverage.status}` : ""}
+          </p>
+        </div>
+      </Reveal>
 
-      <div style={{ display: "grid", gap: 14, gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
-        <section className="panel" style={{ padding: 18 }}>
-          <h4 style={{ marginTop: 0 }}>Coordination risk</h4>
-          {risk !== null ? (
-            <>
-              <p style={{ fontSize: 40, margin: "4px 0" }}>{Math.round(risk)}</p>
+      <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))" }}>
+        <Reveal>
+          <section className="glass gold-ring lift" style={{ padding: 24, textAlign: "center", height: "100%" }}>
+            <h3 style={{ margin: "0 0 6px" }} className="eyebrow">Coordination risk</h3>
+            {risk !== null ? (
+              <>
+                <RiskGauge value={risk} />
+                <div style={{ fontSize: 52, fontWeight: 800, marginTop: -52, lineHeight: 1 }}>{Math.round(risk)}</div>
+                <div style={{ marginTop: 10, display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
+                  <Badge variant={bandVariant(aggregation?.band ?? null)} label={`band: ${aggregation?.band ?? "—"}`} />
+                </div>
+                <p className="muted" style={{ margin: "10px 0 0" }}>
+                  {aggregation?.ci_low != null && aggregation?.ci_high != null
+                    ? `95% CI ${Math.round(aggregation.ci_low)}–${Math.round(aggregation.ci_high)}`
+                    : ""}
+                </p>
+              </>
+            ) : (
               <p className="muted">
-                band: {aggregation?.band}
-                {aggregation?.ci_low != null && aggregation?.ci_high != null
-                  ? ` · 95% CI ${Math.round(aggregation.ci_low)}–${Math.round(aggregation.ci_high)}`
-                  : ""}
+                {aggregation?.status === "insufficient_coverage"
+                  ? "Insufficient coverage for a point estimate."
+                  : "Scoring in progress…"}
               </p>
-            </>
-          ) : (
-            <p className="muted">
-              {aggregation?.status === "insufficient_coverage"
-                ? "Insufficient coverage for a point estimate."
-                : "Scoring in progress…"}
-            </p>
-          )}
-          <p className="muted">Reviews: {aggregation?.n_reviews ?? run.stats?.reviews ?? 0}</p>
-        </section>
+            )}
+            <p className="muted" style={{ margin: "12px 0 0" }}>Reviews: {aggregation?.n_reviews ?? run.stats?.reviews ?? 0}</p>
+          </section>
+        </Reveal>
 
-        {aggregation &&
-          Object.entries(aggregation.platforms).map(([platform, result]) => (
-            <section className="panel" style={{ padding: 18 }} key={platform}>
-              <h4 style={{ marginTop: 0 }}>{platform}</h4>
-              <p style={{ fontSize: 28, margin: "4px 0" }}>
-                {result.risk !== null ? Math.round(result.risk) : "—"}
+        {platforms.map(([platform, result], i) => (
+          <Reveal key={platform} delayClass={`reveal-d${(i % 3) + 1}`}>
+            <section className="glass lift" style={{ padding: 22, height: "100%" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                <h3 style={{ margin: 0 }}>{platform}</h3>
+                <Badge variant={bandVariant(result.band)} label={result.band ?? result.status} />
+              </div>
+              <p style={{ fontSize: 36, fontWeight: 750, margin: "12px 0 4px" }} className={result.risk !== null && result.risk >= 65 ? "" : undefined}>
+                <span className={result.risk !== null && result.risk < 65 ? "gold-text" : undefined}>
+                  {result.risk !== null ? Math.round(result.risk) : "—"}
+                </span>
               </p>
-              <p className="muted">
-                {result.band ?? result.status} · n={result.n} scored={result.n_scored}
+              <AnimatedBar percent={result.risk ?? 0} color={result.risk !== null && result.risk >= 65 ? "var(--bad)" : "var(--cv-gold)"} />
+              <p className="muted" style={{ margin: "12px 0 0", fontSize: 13.5 }}>
+                n={result.n} scored={result.n_scored}
                 {result.ci_low != null && result.ci_high != null
                   ? ` · CI ${Math.round(result.ci_low)}–${Math.round(result.ci_high)}`
                   : ""}
               </p>
             </section>
-          ))}
+          </Reveal>
+        ))}
       </div>
 
       {run.stages && run.stages.length > 0 ? (
-        <section className="panel" style={{ marginTop: 14, padding: 18 }}>
-          <h4 style={{ marginTop: 0 }}>Pipeline stages</h4>
-          <ol style={{ margin: 0, paddingLeft: 18 }}>
-            {run.stages.map((stage, idx) => (
-              <li key={`${stage.stage}-${stage.source_key ?? "main"}-${idx}`} className="muted">
-                {stage.stage}
-                {stage.source_key ? ` · ${stage.source_key}` : ""} — {stage.status}
-                {stage.error ? ` (${stage.error})` : ""}
-              </li>
-            ))}
-          </ol>
-        </section>
+        <Reveal>
+          <section className="glass" style={{ marginTop: 16, padding: 24 }}>
+            <h3 style={{ marginTop: 0 }}>Pipeline stages</h3>
+            <ol style={{ margin: 0, paddingLeft: 0, listStyle: "none", display: "grid", gap: 2 }}>
+              {run.stages.map((stage, idx) => (
+                <li
+                  key={`${stage.stage}-${stage.source_key ?? "main"}-${idx}`}
+                  className="muted"
+                  style={{ display: "flex", gap: 12, alignItems: "baseline", padding: "7px 10px", borderRadius: 10 }}
+                >
+                  <span
+                    aria-hidden
+                    style={{
+                      width: 9, height: 9, borderRadius: "50%", flexShrink: 0, transform: "translateY(-1px)",
+                      background: stage.status === "completed" ? "var(--good)" : stage.status === "failed" ? "var(--bad)" : "transparent",
+                      border: `1.5px solid ${stage.status === "completed" ? "var(--good)" : stage.status === "failed" ? "var(--bad)" : "#5b6474"}`,
+                      boxShadow: stage.status === "completed" ? "0 0 10px rgba(95,214,139,.55)" : stage.status === "failed" ? "0 0 10px rgba(255,125,156,.55)" : "none",
+                    }}
+                  />
+                  <span>
+                    {stage.stage}
+                    {stage.source_key ? ` · ${stage.source_key}` : ""} — {stage.status}
+                    {stage.error ? ` (${stage.error})` : ""}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        </Reveal>
       ) : null}
     </main>
   );

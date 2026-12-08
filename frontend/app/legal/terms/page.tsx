@@ -1,3 +1,4 @@
+import { PageHero } from "../../../components/ui";
 export const metadata = {
   title: "Terms of Service — Cineverity",
   description: "Cineverity terms of service: research tool, risk signals not verdicts, acceptable use.",
@@ -5,11 +6,10 @@ export const metadata = {
 
 export default function TermsPage() {
   return (
-    <main className="container" style={{ padding: "36px 0 64px", maxWidth: 860 }}>
-      <h1>Terms of Service</h1>
-      <p className="muted">Last updated: 2026-12-08</p>
+    <main className="container cv-main" style={{ maxWidth: 900 }}>
+      <PageHero eyebrow="Legal" title="Terms of Service" lead="The rules for using Cineverity as a research tool. · Last updated: 2026-12-08" />
 
-      <section className="panel" style={{ padding: 18, marginTop: 16 }}>
+      <section className="glass" style={{ padding: 26, marginTop: 16, lineHeight: 1.75 }}>
         <h2 style={{ marginTop: 0 }}>Service</h2>
         <p>
           Cineverity is a review-authenticity research tool. It collects publicly available or
@@ -22,7 +22,7 @@ export default function TermsPage() {
         </p>
       </section>
 
-      <section className="panel" style={{ padding: 18, marginTop: 14 }}>
+      <section className="glass" style={{ padding: 26, marginTop: 14, lineHeight: 1.75 }}>
         <h2 style={{ marginTop: 0 }}>Acceptable use</h2>
         <ul>
           <li>No attempt to evade rate limits, quotas, or access controls beyond your plan.</li>
@@ -32,7 +32,7 @@ export default function TermsPage() {
         </ul>
       </section>
 
-      <section className="panel" style={{ padding: 18, marginTop: 14 }}>
+      <section className="glass" style={{ padding: 26, marginTop: 14, lineHeight: 1.75 }}>
         <h2 style={{ marginTop: 0 }}>Data sources</h2>
         <p>
           Sources are enabled only where access is public and permitted or covered by an
@@ -41,7 +41,7 @@ export default function TermsPage() {
         </p>
       </section>
 
-      <section className="panel" style={{ padding: 18, marginTop: 14 }}>
+      <section className="glass" style={{ padding: 26, marginTop: 14, lineHeight: 1.75 }}>
         <h2 style={{ marginTop: 0 }}>Availability</h2>
         <p>
           The service is provided as-is for research use. Planned maintenance and incidents are

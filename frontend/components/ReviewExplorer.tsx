@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Badge } from "@astryxdesign/core/Badge";
+import { Button } from "@astryxdesign/core/Button";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { getReview, listReviews } from "../lib/api";
+import { AnimatedBar } from "../lib/motion";
 
 interface ReviewItem {
   review_id: number;
@@ -24,6 +28,13 @@ interface ReviewDetail {
 }
 
 const PLATFORMS = ["", "tmdb", "reddit", "youtube", "imdb", "bookmyshow", "generic_web"];
+
+function bandVariant(band: string | null): "error" | "warning" | "success" | "neutral" {
+  if (band === "high" || band === "critical") return "error";
+  if (band === "elevated" || band === "moderate") return "warning";
+  if (band === "low") return "success";
+  return "neutral";
+}
 
 export default function ReviewExplorer({ runId }: { runId: string | number }) {
   const [items, setItems] = useState<ReviewItem[]>([]);
@@ -60,55 +71,87 @@ export default function ReviewExplorer({ runId }: { runId: string | number }) {
   }
 
   return (
-    <section className="panel" style={{ marginTop: 14, padding: 18 }}>
-      <h4 style={{ marginTop: 0 }}>Review explorer</h4>
-      <label className="muted">
-        Platform{" "}
-        <select value={platform} onChange={(e) => setPlatform(e.target.value)} aria-label="Filter by platform">
-          {PLATFORMS.map((p) => (
-            <option key={p || "all"} value={p}>
-              {p || "all"}
-            </option>
-          ))}
-        </select>
-      </label>
+    <section className="glass" style={{ marginTop: 16, padding: 24 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+        <h3 style={{ margin: 0 }}>Review explorer</h3>
+        <label className="muted" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          Platform{" "}
+          <select
+            value={platform}
+            onChange={(e) => setPlatform(e.target.value)}
+            aria-label="Filter by platform"
+            className="input"
+            style={{ width: "auto", padding: "8px 12px" }}
+          >
+            {PLATFORMS.map((p) => (
+              <option key={p || "all"} value={p}>
+                {p || "all"}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {loading && items.length === 0 ? (
+        <div style={{ display: "grid", gap: 10, marginTop: 16 }}>
+          <Skeleton height={52} /><Skeleton height={52} index={1} /><Skeleton height={52} index={2} />
+        </div>
+      ) : null}
       {items.length === 0 && !loading ? <p className="muted">No reviews match this filter.</p> : null}
-      <ul style={{ listStyle: "none", margin: "12px 0 0", padding: 0 }}>
+
+      <ul style={{ listStyle: "none", margin: "14px 0 0", padding: 0, display: "grid", gap: 8 }}>
         {items.map((item) => (
-          <li key={item.review_id} style={{ padding: "8px 0", borderTop: "1px solid rgba(255,255,255,0.08)" }}>
+          <li key={item.review_id}>
             <button
-              className="btn"
-              style={{ textAlign: "left", width: "100%" }}
+              className="glass lift"
+              style={{ textAlign: "left", width: "100%", padding: "13px 16px", cursor: "pointer", color: "inherit", font: "inherit", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}
               onClick={() => void openReview(item.review_id)}
             >
-              <strong>{item.platform}</strong> · {item.language} · risk{" "}
-              {item.risk !== null ? Math.round(item.risk) : "—"} ({item.band ?? "unscored"})
-              {item.reasons[0] ? ` · ${item.reasons[0].label}` : ""}
+              <strong>{item.platform}</strong>
+              <span className="muted">{item.language}</span>
+              <span>
+                risk {item.risk !== null ? Math.round(item.risk) : "—"} ({item.band ?? "unscored"})
+              </span>
+              <Badge variant={bandVariant(item.band)} label={item.band ?? "unscored"} />
+              {item.reasons[0] ? <span className="muted">· {item.reasons[0].label}</span> : ""}
             </button>
           </li>
         ))}
       </ul>
+
       {hasMore ? (
-        <button className="btn" style={{ marginTop: 12 }} onClick={() => void load(false)} disabled={loading}>
-          {loading ? "Loading…" : "Load more"}
-        </button>
+        <div style={{ marginTop: 14 }}>
+          <Button label={loading ? "Loading…" : "Load more"} variant="secondary" onClick={() => void load(false)} isDisabled={loading} />
+        </div>
       ) : null}
+
       {detail ? (
-        <div style={{ marginTop: 16 }}>
-          <h5>Review #{detail.review_id} evidence</h5>
-          <p>{detail.text}</p>
-          <p className="muted">
+        <div key={detail.review_id} className="glass gold-ring" style={{ marginTop: 18, padding: 20, animation: "cv-page-in .5s cubic-bezier(.22,.9,.32,1) both" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+            <h4 style={{ margin: 0 }}>Review #{detail.review_id} evidence</h4>
+            <Badge variant={bandVariant(detail.band)} label={detail.band ?? "unscored"} />
+          </div>
+          <p style={{ lineHeight: 1.7, margin: "12px 0" }}>{detail.text}</p>
+          <p className="muted" style={{ margin: 0 }}>
             risk {detail.risk !== null ? Math.round(detail.risk) : "—"} · band {detail.band ?? "unscored"}
           </p>
-          <ul>
+          {detail.risk !== null ? (
+            <div style={{ marginTop: 12, maxWidth: 420 }}>
+              <AnimatedBar percent={detail.risk} color={detail.risk >= 65 ? "var(--bad)" : "var(--cv-gold)"} />
+            </div>
+          ) : null}
+          <ul style={{ display: "grid", gap: 8, margin: "16px 0 0", padding: 0, listStyle: "none" }}>
             {detail.signals.map((s) => (
               <li key={s.signal} className="muted">
                 {s.signal}: {s.value.toFixed(2)} (confidence {s.confidence.toFixed(2)})
+                <span style={{ display: "block", marginTop: 4, maxWidth: 360 }}>
+                  <AnimatedBar percent={s.value * 100} height={5} />
+                </span>
               </li>
             ))}
           </ul>
           {detail.reasons.length > 0 ? (
-            <ul>
+            <ul style={{ marginTop: 14 }}>
               {detail.reasons.map((r) => (
                 <li key={r.code}>{r.label}</li>
               ))}

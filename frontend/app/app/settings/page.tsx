@@ -2,8 +2,14 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { Badge } from "@astryxdesign/core/Badge";
+import { Button } from "@astryxdesign/core/Button";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { Card } from "@astryxdesign/core/Card";
 import { createApiKey, getMe, listApiKeys, listOrgs, revokeApiKey } from "../../../lib/api";
 import { useI18n } from "../../../lib/i18n";
+import { ErrorBanner, PageHero, LoadingRows } from "../../../components/ui";
+import { Reveal } from "../../../lib/motion";
 
 export default function SettingsPage() {
   const { t } = useI18n();
@@ -56,66 +62,87 @@ export default function SettingsPage() {
   }
 
   return (
-    <main className="container" style={{ padding: "28px 0 64px", maxWidth: 820 }}>
-      <h1>{t("settings.title")}</h1>
+    <main className="container cv-main" style={{ maxWidth: 880 }}>
+      <PageHero eyebrow={t("settings.title")} title={t("settings.title")} lead={me?.email ?? undefined} />
 
-      {me === undefined ? <p className="muted">{t("common.loading")}</p> : null}
+      {me === undefined ? <LoadingRows count={2} /> : null}
+
       {me === null ? (
-        <section className="panel" style={{ padding: 18 }}>
-          <p>{t("settings.signinfirst")}</p>
-          <Link className="btn btn-primary" href="/login">{t("nav.signin")}</Link>
-        </section>
+        <div className="glass gold-ring" style={{ padding: 30, textAlign: "center" }}>
+          <p style={{ marginTop: 0 }}>{t("settings.signinfirst")}</p>
+          <Link href="/login">
+            <Button label={t("nav.signin")} variant="primary" size="lg" />
+          </Link>
+        </div>
       ) : null}
 
       {me ? (
         <>
-          <p className="muted">{me.email}</p>
+          <Reveal>
+            <Card elevation="low">
+              <h2 style={{ marginTop: 0 }}>{t("settings.orgs")}</h2>
+              {orgs.length === 0 ? <p className="muted">—</p> : (
+                <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 10 }}>
+                  {orgs.map((org, i) => (
+                    <li key={(org.org_id ?? org.id ?? i) as number} className="glass lift" style={{ padding: "14px 18px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+                      <span aria-hidden className="gold-text" style={{ fontWeight: 800 }}>◆</span>
+                      <strong>{org.name}</strong>
+                      {org.role ? <Badge variant="info" label={org.role} /> : null}
+                      {org.slug ? <span className="muted">· {org.slug}</span> : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </Reveal>
 
-          <section className="panel" style={{ padding: 18, marginTop: 16 }}>
-            <h2 style={{ marginTop: 0 }}>{t("settings.orgs")}</h2>
-            {orgs.length === 0 ? <p className="muted">—</p> : (
-              <ul style={{ margin: 0, paddingLeft: 18 }}>
-                {orgs.map((org, i) => (
-                  <li key={(org.org_id ?? org.id ?? i) as number}>
-                    <strong>{org.name}</strong> {org.role ? <span className="muted">({org.role})</span> : null} {org.slug ? <span className="muted">· {org.slug}</span> : null}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+          <Reveal delayClass="reveal-d1">
+            <div style={{ marginTop: 18 }}>
+              <Card elevation="low">
+                <h2 style={{ marginTop: 0 }}>{t("settings.keys")}</h2>
+                <form onSubmit={onCreate} style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
+                  <div style={{ flex: 1, minWidth: 220 }}>
+                    <TextInput
+                      label={t("settings.keyname")}
+                      value={keyName}
+                      onChange={(value) => setKeyName(value)}
+                      placeholder={t("settings.keyname")}
+                      width="100%"
+                    />
+                  </div>
+                  <Button label={t("settings.create")} variant="primary" size="lg" type="submit" />
+                </form>
 
-          <section className="panel" style={{ padding: 18, marginTop: 16 }}>
-            <h2 style={{ marginTop: 0 }}>{t("settings.keys")}</h2>
-            <form onSubmit={onCreate} className="search-bar" style={{ width: "100%" }}>
-              <label htmlFor="key-name" className="sr-only">{t("settings.keyname")}</label>
-              <input id="key-name" className="input" value={keyName} onChange={(e) => setKeyName(e.target.value)} placeholder={t("settings.keyname")} />
-              <button className="btn btn-primary" type="submit">{t("settings.create")}</button>
-            </form>
+                {newKey ? (
+                  <div className="glass gold-ring" style={{ marginTop: 16, padding: 16, animation: "cv-page-in .5s ease both" }}>
+                    <p className="muted" style={{ margin: "0 0 8px" }}>{t("settings.created")}</p>
+                    <code style={{ wordBreak: "break-all", color: "var(--cv-gold-2)" }}>{newKey}</code>
+                  </div>
+                ) : null}
 
-            {newKey ? (
-              <div style={{ marginTop: 12 }}>
-                <p className="muted">{t("settings.created")}</p>
-                <code style={{ wordBreak: "break-all" }}>{newKey}</code>
-              </div>
-            ) : null}
-
-            {keys.length === 0 ? <p className="muted" style={{ marginTop: 12 }}>—</p> : (
-              <ul style={{ margin: "12px 0 0", paddingLeft: 18 }}>
-                {keys.map((k) => (
-                  <li key={k.id} style={{ marginTop: 6 }}>
-                    <strong>{k.name}</strong> <span className="muted">{k.key_prefix ?? ""} {k.revoked ? "(revoked)" : ""}</span>
-                    {!k.revoked ? (
-                      <button type="button" className="btn" style={{ marginLeft: 8 }} onClick={() => void onRevoke(k.id)}>{t("settings.revoke")}</button>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+                {keys.length === 0 ? <p className="muted" style={{ marginTop: 14 }}>—</p> : (
+                  <ul style={{ margin: "16px 0 0", padding: 0, listStyle: "none", display: "grid", gap: 10 }}>
+                    {keys.map((k) => (
+                      <li key={k.id} className="glass lift" style={{ padding: "13px 16px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+                        <strong>{k.name}</strong>
+                        <span className="muted" style={{ fontSize: 13 }}>{k.key_prefix ?? ""}</span>
+                        {k.revoked ? <Badge variant="error" label="revoked" /> : <Badge variant="success" label="active" />}
+                        {!k.revoked ? (
+                          <span style={{ marginLeft: "auto" }}>
+                            <Button label={t("settings.revoke")} variant="destructive" size="sm" onClick={() => void onRevoke(k.id)} />
+                          </span>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+            </div>
+          </Reveal>
         </>
       ) : null}
 
-      {error ? <p className="error-text">{error}</p> : null}
+      <ErrorBanner message={error} />
     </main>
   );
 }
