@@ -6,6 +6,7 @@ import "./globals.css";
 import { LanguageProvider } from "../lib/i18n";
 import HeaderNav from "../components/HeaderNav";
 import CommandPalette from "../components/CommandPalette";
+import ConsentBanner from "../components/ConsentBanner";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
@@ -65,6 +66,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           </div>
         </header>
         <CommandPalette />
+        <ConsentBanner />
         {children}
         <footer className="site-footer">
           <div className="container footer-inner">
