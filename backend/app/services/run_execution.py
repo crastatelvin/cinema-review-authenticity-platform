@@ -614,6 +614,15 @@ def execute_run(run_id: int) -> str:
             current_stage = _start_stage(db, run.id, "plan")
             emitter.emit("stage", {"stage": "plan", "status": "started"})
             title = db.get(Title, run.title_id) if run.title_id else None
+            if title is None and run.input_type == "name":
+                # Monitor-created runs (P3-06) carry no title yet: resolve now.
+                from app.services.title_resolution import resolve_input, upsert_title
+
+                resolved = _run_sync(resolve_input(run.input_value))
+                if resolved.candidates:
+                    title = upsert_title(db, resolved.candidates[0])
+                    run.title_id = title.id
+                    db.commit()
             candidate = (
                 TitleCandidate(
                     tmdb_id=title.tmdb_id,
@@ -867,6 +876,7 @@ def execute_run(run_id: int) -> str:
                 ),
             )
             run.stats = {
+                **({"monitor_id": (run.stats or {}).get("monitor_id")} if (run.stats or {}).get("monitor_id") else {}),
                 "reviews": len(rows),
                 "authenticity_score": analysis.get("authenticity_score"),
                 "source_failures": source_failures,
@@ -905,6 +915,12 @@ def execute_run(run_id: int) -> str:
                 },
             )
             _dispatch_webhook(db, run, "run.completed", {"run_id": run.id, "status": "completed", "reviews": len(rows)})
+            try:
+                from app.services.monitors import maybe_alert
+
+                maybe_alert(db, run)
+            except Exception as exc:
+                logger.warning("monitor_alert_failed", run_id=run.id, error=str(exc))
             return "completed"
         except _RunCancelled:
             logger.warning("run_cancelled", run_id=run.id)

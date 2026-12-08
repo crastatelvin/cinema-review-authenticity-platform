@@ -138,6 +138,30 @@ async def _search_tmdb(query: str) -> list[TitleCandidate]:
     return candidates
 
 
+def upsert_title(db, candidate: TitleCandidate | None):
+    """Insert-or-return the titles row for a candidate (shared by API + executor)."""
+    from app.db.models import Title
+
+    if candidate is None:
+        return None
+    title = None
+    if candidate.tmdb_id is not None:
+        title = db.query(Title).filter(Title.tmdb_id == candidate.tmdb_id).one_or_none()
+    if title is None:
+        title = Title(
+            tmdb_id=candidate.tmdb_id,
+            imdb_id=candidate.imdb_id,
+            name=candidate.name,
+            original_name=candidate.original_name,
+            year=candidate.year,
+            original_language=candidate.original_language,
+            extra_metadata={"genres": candidate.genre_ids} if candidate.genre_ids else None,
+        )
+        db.add(title)
+        db.flush()
+    return title
+
+
 async def resolve_input(value: str) -> ResolutionResult:
     """Resolve a movie name or review URL to canonical candidates."""
     value = value.strip()

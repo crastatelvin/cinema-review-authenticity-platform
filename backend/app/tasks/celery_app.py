@@ -17,7 +17,22 @@ celery_app.conf.update(
     task_reject_on_worker_lost=True,
     broker_transport_options={"visibility_timeout": 3600},
     task_default_queue="celery",
+    beat_schedule={
+        "check-monitors": {
+            "task": "app.tasks.celery_app.check_monitors",
+            "schedule": 300.0,
+        }
+    },
 )
+
+
+@celery_app.task
+def check_monitors() -> list[int]:
+    from app.db.session import SessionLocal
+    from app.services.monitors import run_due_monitors
+
+    with SessionLocal() as db:
+        return run_due_monitors(db)
 
 _TRANSIENT_MARKERS = ("connection", "timeout", "timed out", "redis", "operationalerror", "temporarily")
 

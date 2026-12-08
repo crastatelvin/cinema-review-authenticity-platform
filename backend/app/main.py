@@ -14,6 +14,7 @@ from app.api.routes.auth import router as auth_router
 from app.api.routes.chat import router as chat_router
 from app.api.routes.health import router as health_router
 from app.api.routes.models import router as models_router
+from app.api.routes.monitors import router as monitors_router
 from app.api.routes.orgs import router as orgs_router
 from app.api.routes.runs import router as runs_router
 from app.api.routes.webhooks import router as webhooks_router
@@ -81,6 +82,7 @@ app.include_router(auth_router)
 app.include_router(orgs_router)
 app.include_router(api_keys_router)
 app.include_router(webhooks_router)
+app.include_router(monitors_router)
 
 Instrumentator().instrument(app)
 

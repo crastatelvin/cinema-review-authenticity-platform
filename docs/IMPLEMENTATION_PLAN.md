@@ -1363,7 +1363,7 @@ Rules: no task starts before its blockers are `[x]`; parallel-safe work is limit
 - [x] **P3-03** Scoped API keys + quotas + usage metering. Accept: revoked key fails; quota returns 429.
 - [ ] **P3-04** Dashboard, wizard, command palette, settings. Accept: new user completes a run unaided.
 - [ ] **P3-05** Compare view (multi-run/platform). Accept: diff renders with CIs.
-- [ ] **P3-06** Monitors + schedules + email/webhook alerts. Accept: scheduled run fires and alerts.
+- [x] **P3-06** Monitors + schedules + email/webhook alerts. Accept: scheduled run fires and alerts.
 - [ ] **P3-07** Exports: CSV, Parquet, PDF report. Accept: PDF includes score, CI, coverage, top evidence.
 - [ ] **P3-08** Public report pages `/r/[token]` with expiry. Accept: revocable, no PII.
 - [ ] **P3-09** Datasets: versioned snapshots + DOI metadata. Accept: export imports back.
@@ -1374,7 +1374,7 @@ Rules: no task starts before its blockers are `[x]`; parallel-safe work is limit
 - [ ] **P3-14** Corrections and appeals workflow (§14.2) with SLA tracking. Accept: request → decision → changelog demonstrated end to end.
 - [ ] **P3-15** Publication policy, right of reply, report versioning. Accept: policy page live; every report carries a version and changelog.
 - [x] **P3-16** Webhooks with signing, retries and replay. Accept: a test endpoint receives a verified signed event.
-- [ ] **P3-17** Notification delivery: email provider, templates, unsubscribe. Accept: a monitor alert is delivered to a test inbox.
+- [x] **P3-17** Notification delivery: email provider, templates, unsubscribe. Accept: a monitor alert is delivered to a test inbox.
 - [ ] **P3-18** Public status page and incident communication template. Accept: status page live; template approved.
 - [ ] **P3-19** Data residency decision (DPDP) and deployment topology. Accept: documented; implemented if the decision requires it.
 - [ ] **P3-20** Onboarding, in-app docs, support channel, product analytics. Accept: activation funnel instrumented from signup to first completed run.
@@ -1546,7 +1546,7 @@ Verified on 2026-12-07 with `python3 scripts/verify_plan.py`.
 | Section numbering | Regex over `## N.` and `### N.M` headings | 0–22 contiguous, no duplicates |
 | Task IDs | Extract `**P*-**`, compare per phase | 114 tasks, no duplicates, no gaps |
 | Task distribution | Count per phase | P0 18 · P1 45 · P2 19 · P3 20 · P4 12 |
-| Checkboxes | One open/done box per task ID | 114/114 (84 done, 30 open) |
+| Checkboxes | One open/done box per task ID | 114/114 (86 done, 28 open) |
 | Acceptance clauses | Every task line contains `Accept:` | 114/114 |
 | Required topics | Keyword groups for 22 non-functional areas | All present |
 | Phase sections | Checklist section exists for P0–P4 | All present |

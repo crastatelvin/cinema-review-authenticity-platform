@@ -13,7 +13,7 @@ from app.services.org_service import primary_org_id, user_role
 from app.services.webhooks import attempt_delivery, create_endpoint
 
 router = APIRouter(prefix="/api/v1/webhooks", tags=["v1-webhooks"])
-KNOWN_EVENTS = {"run.completed", "run.failed", "run.cancelled"}
+KNOWN_EVENTS = {"run.completed", "run.failed", "run.cancelled", "monitor.alert"}
 
 
 class CreateIn(BaseModel):

@@ -37,6 +37,13 @@ class Settings(BaseSettings):
     oidc_issuer_url: str = ""
     oidc_client_id: str = ""
     oidc_client_secret: str = ""
+    # Email delivery (P3-17); empty host => dev outbox file mode.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from: str = "cineverity@localhost"
+    email_outbox_path: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
