@@ -11,6 +11,7 @@ from app.api.routes.analyze import router as analyze_router
 from app.api.routes.annotations import router as annotations_router
 from app.api.routes.api_keys import router as api_keys_router
 from app.api.routes.auth import router as auth_router
+from app.api.routes.datasets import router as datasets_router
 from app.api.routes.chat import router as chat_router
 from app.api.routes.health import router as health_router
 from app.api.routes.models import router as models_router
@@ -84,6 +85,7 @@ app.include_router(orgs_router)
 app.include_router(api_keys_router)
 app.include_router(webhooks_router)
 app.include_router(monitors_router)
+app.include_router(datasets_router)
 app.include_router(reports_router)
 
 Instrumentator().instrument(app)
