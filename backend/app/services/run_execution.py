@@ -904,6 +904,12 @@ def execute_run(run_id: int) -> str:
             }
             run.status = "completed"
             run.finished_at = _now()
+            try:
+                from app.services.cost import estimate_run_cost
+
+                run.stats["cost_usd"] = estimate_run_cost(len(rows))
+            except Exception:
+                pass
             db.commit()
             _finish_stage(db, current_stage, "completed", {"reviews": len(rows), **persisted})
             emitter.emit(
@@ -915,6 +921,15 @@ def execute_run(run_id: int) -> str:
                 },
             )
             _dispatch_webhook(db, run, "run.completed", {"run_id": run.id, "status": "completed", "reviews": len(rows)})
+            try:
+                from app.services.cost import cost_alert_threshold, estimate_run_cost
+
+                _cost = estimate_run_cost(len(rows))
+                if _cost > cost_alert_threshold():
+                    logger.warning("run_cost_outlier", run_id=run.id, cost_usd=_cost, threshold_usd=cost_alert_threshold())
+                    _dispatch_webhook(db, run, "run.cost_alert", {"run_id": run.id, "cost_usd": _cost, "threshold_usd": cost_alert_threshold(), "reviews": len(rows)})
+            except Exception:
+                pass
             try:
                 from app.core.metrics import record_run_terminal
 

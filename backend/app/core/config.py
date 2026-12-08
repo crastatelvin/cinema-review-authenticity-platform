@@ -68,6 +68,9 @@ class Settings(BaseSettings):
     # only when a DSN is configured.
     sentry_dsn: str = ""
     sentry_traces_sample_rate: float = 0.1
+    # Per-run cost (P4-10): USD per scored review + outlier alert threshold.
+    run_cost_per_review_usd: float = 0.002
+    run_cost_alert_threshold_usd: float = 10.0
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
