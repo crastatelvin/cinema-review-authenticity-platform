@@ -8,7 +8,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { compareRuns } from "../../../lib/api";
 import { useI18n } from "../../../lib/i18n";
-import { ErrorBanner, PageHero } from "../../../components/ui";
+import { ErrorBanner, LoadingRows, PageHero } from "../../../components/ui";
 import { Reveal } from "../../../lib/motion";
 
 type Comparison = {
@@ -89,6 +89,7 @@ function CompareView() {
       </Reveal>
 
       <ErrorBanner message={error} />
+      {loading && rows.length === 0 ? <LoadingRows count={3} /> : null}
 
       {rows.length > 0 ? (
         <Reveal>

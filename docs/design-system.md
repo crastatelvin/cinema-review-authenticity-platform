@@ -56,3 +56,23 @@ visuals (gauges, CI bars) are custom SVG/CSS for animation control.
   strings preserved; heading hierarchy kept axe-clean.
 - Liquid-glass reserved for chrome/surfaces; data tables stay flat and
   legible over the glass.
+
+## Refinement pass (pitch black + micro-interactions)
+
+- **Pitch black**: Astryx surface tokens overridden to `#000` body /
+  `#0a0a0b` cards; softened color washes; vignette + ultra-subtle film
+  grain overlay (`body::after`, SVG turbulence, pointer-transparent).
+- **Scroll progress**: gold bar at viewport top (`ScrollProgress`).
+- **Nav**: gold underline grows on hover; active route underlined via
+  `usePathname` (`nav-active`).
+- **Cursor spotlight**: delegated pointer tracking sets `--mx/--my` on
+  hovered `.glass` surfaces; radial gold wash follows the cursor
+  (`SpotlightEffect`, `prefers-reduced-motion` aware).
+- **Button shine**: diagonal light sweep on hover for legacy
+  `.btn-primary` and Astryx `.astryx-button`; press-scale on chips/buttons.
+- **Home marquee**: infinite platform/signal ticker (pauses on hover,
+  edge-faded masks).
+- **Route transitions**: `app/template.tsx` page-in animation on every
+  navigation; table rows stagger-fade; candidate posters zoom on hover.
+- **404**: luxury "Lost reel" not-found page.
+- Smooth scrolling, antialiased text, gold focus rings throughout.

@@ -7,6 +7,8 @@ import Providers from "./providers";
 import HeaderNav from "../components/HeaderNav";
 import CommandPalette from "../components/CommandPalette";
 import ConsentBanner from "../components/ConsentBanner";
+import ScrollProgress from "../components/ScrollProgress";
+import SpotlightEffect from "../components/SpotlightEffect";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
@@ -48,6 +50,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en">
       <body>
         <Providers>
+          <ScrollProgress />
+          <SpotlightEffect />
           <header className="nav">
             <div className="container nav-inner">
               <Link href="/" className="brand lift" aria-label="Cineverity home" style={{ transition: "transform .4s" }}>

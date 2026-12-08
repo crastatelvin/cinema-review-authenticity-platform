@@ -204,6 +204,24 @@ export default function HomePage() {
         </Reveal>
       </section>
 
+      {/* ── Marquee ticker ───────────────────────────────────────── */}
+      <Reveal>
+        <div className="cv-marquee" style={{ marginTop: 34 }} aria-hidden>
+          <div className="cv-marquee-track">
+            {[0, 1].map((dup) => (
+              <span key={dup} style={{ display: "flex", gap: 34, paddingRight: 34, whiteSpace: "nowrap" }}>
+                {["BookMyShow", "IMDb", "TMDB", "Reddit", "YouTube", "Times of India", "Koimoi", "Bollywood Hungama", "Letterboxd", "Rotten Tomatoes", "S1–S12 Signals", "Confidence Intervals"].map((item) => (
+                  <span key={item} style={{ display: "inline-flex", gap: 34, alignItems: "center" }}>
+                    <span className="muted" style={{ letterSpacing: ".22em", textTransform: "uppercase", fontSize: 12 }}>{item}</span>
+                    <span className="gold-text" aria-hidden>◆</span>
+                  </span>
+                ))}
+              </span>
+            ))}
+          </div>
+        </div>
+      </Reveal>
+
       {/* ── How it works ─────────────────────────────────────────── */}
       <section style={{ paddingTop: 74 }}>
         <SectionHeading eyebrow={t("home.how.eyebrow")} title={t("home.how.title")} />
