@@ -49,6 +49,9 @@ def create_key(payload: CreateKeyIn, user=Depends(get_current_user)):
         row, raw = create_api_key(
             db, org_id=org_id, user_id=user.id, name=payload.name, scopes=payload.scopes, quota_daily=payload.quota_daily
         )
+        from app.services.audit import record as audit_record
+
+        audit_record(db, org_id=org_id, actor_user_id=user.id, actor_type="session", action="api_key.created", target_type="api_key", target_id=row.id, metadata={"name": row.name, "scopes": row.scopes})
         body = _render(row)
         body["key"] = raw  # shown exactly once
         return body
@@ -77,4 +80,7 @@ def revoke(key_id: int, user=Depends(get_current_user)):
         if not require_role_at_least(user_role(db, user.id, row.org_id), "admin"):
             return problem(403, "INSUFFICIENT_ROLE", "Revoking keys requires admin role.", instance=f"/api/v1/api-keys/{key_id}/revoke")
         revoke_key(db, row)
+        from app.services.audit import record as audit_record
+
+        audit_record(db, org_id=row.org_id, actor_user_id=user.id, actor_type="session", action="api_key.revoked", target_type="api_key", target_id=row.id)
         return _render(row)

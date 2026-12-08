@@ -33,6 +33,9 @@ def create(payload: CreateIn, user=Depends(get_current_user)):
         if org_id is None:
             return problem(422, "NO_ORG", "User has no organization.", instance="/api/v1/webhooks")
         row, secret = create_endpoint(db, org_id=org_id, url=payload.url, events=payload.events)
+        from app.services.audit import record as audit_record
+
+        audit_record(db, org_id=org_id, actor_user_id=user.id, actor_type="session", action="webhook.created", target_type="webhook", target_id=row.id, metadata={"url": row.url, "events": row.events})
         return {"id": row.id, "org_id": row.org_id, "url": row.url, "events": row.events, "secret": secret, "active": row.active}
 
 
@@ -67,6 +70,9 @@ def disable(endpoint_id: int, user=Depends(get_current_user)):
             return problem(404, "ENDPOINT_NOT_FOUND", f"No webhook endpoint {endpoint_id}.", instance=f"/api/v1/webhooks/{endpoint_id}")
         row.active = False
         db.commit()
+        from app.services.audit import record as audit_record
+
+        audit_record(db, org_id=row.org_id, actor_user_id=user.id, actor_type="session", action="webhook.disabled", target_type="webhook", target_id=row.id)
         return {"id": row.id, "active": False}
 
 

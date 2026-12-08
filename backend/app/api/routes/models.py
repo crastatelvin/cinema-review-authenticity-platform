@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from app.core.problems import problem
 from app.db.session import SessionLocal
+from app.security import get_current_user
 from app.services.model_registry import approve_version, list_models, register_version
 
 router = APIRouter(prefix="/api/v1/models", tags=["v1-models"])
@@ -62,7 +63,7 @@ def list_registered(name: str | None = Query(default=None), task: str | None = Q
 
 
 @router.post("/{name}/{task}/approve")
-def approve(name: str, task: str, payload: ApproveIn):
+def approve(name: str, task: str, payload: ApproveIn, user=Depends(get_current_user)):
     with SessionLocal() as db:
         try:
             row = approve_version(db, name=name, task=task, version=payload.version, approved_by=payload.approved_by)
@@ -70,4 +71,7 @@ def approve(name: str, task: str, payload: ApproveIn):
             return problem(422, "APPROVAL_REJECTED", str(exc), instance=f"/api/v1/models/{name}/{task}/approve")
         if row is None:
             return problem(404, "MODEL_VERSION_NOT_FOUND", f"No {name}/{task}@{payload.version} registered.", instance=f"/api/v1/models/{name}/{task}/approve")
+        from app.services.audit import record as audit_record
+
+        audit_record(db, org_id=None, actor_user_id=(user.id if user else None), actor_type="session" if user else "api_key", action="model.approved", target_type="model_version", target_id=row.id, metadata={"name": name, "task": task, "version": payload.version})
         return _render(row)

@@ -110,6 +110,9 @@ def invite_member(org_id: int, payload: MemberIn, user=Depends(get_current_user)
         if err:
             return err
         membership = add_member(db, org, payload.email, payload.role)
+        from app.services.audit import record as audit_record
+
+        audit_record(db, org_id=org_id, actor_user_id=user.id, actor_type="session", action="org.member_added", target_type="membership", target_id=membership.id, metadata={"email": payload.email, "role": payload.role})
         return {"user_id": membership.user_id, "org_id": org_id, "role": membership.role}
 
 
@@ -130,6 +133,9 @@ def change_role(org_id: int, user_id: int, payload: RoleIn, user=Depends(get_cur
             return problem(422, "MEMBERSHIP_ERROR", str(exc), instance=f"/api/v1/orgs/{org_id}/members/{user_id}")
         if membership is None:
             return problem(404, "MEMBER_NOT_FOUND", "User is not a member of this org.", instance=f"/api/v1/orgs/{org_id}/members/{user_id}")
+        from app.services.audit import record as audit_record
+
+        audit_record(db, org_id=org_id, actor_user_id=user.id, actor_type="session", action="org.member_role_changed", target_type="membership", target_id=membership.id, metadata={"role": payload.role})
         return {"user_id": user_id, "org_id": org_id, "role": membership.role}
 
 
@@ -146,4 +152,7 @@ def remove(org_id: int, user_id: int, user=Depends(get_current_user)):
             removed = remove_member(db, org, user_id)
         except ValueError as exc:
             return problem(422, "MEMBERSHIP_ERROR", str(exc), instance=f"/api/v1/orgs/{org_id}/members/{user_id}")
+        from app.services.audit import record as audit_record
+
+        audit_record(db, org_id=org_id, actor_user_id=user.id, actor_type="session", action="org.member_removed", target_type="membership", target_id=user_id)
         return {"removed": removed}

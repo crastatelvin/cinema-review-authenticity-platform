@@ -7,6 +7,7 @@ import structlog
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
+from app.api.routes.admin import router as admin_router
 from app.api.routes.analyze import router as analyze_router
 from app.api.routes.annotations import router as annotations_router
 from app.api.routes.api_keys import router as api_keys_router
@@ -86,6 +87,7 @@ app.include_router(api_keys_router)
 app.include_router(webhooks_router)
 app.include_router(monitors_router)
 app.include_router(datasets_router)
+app.include_router(admin_router)
 app.include_router(reports_router)
 
 Instrumentator().instrument(app)

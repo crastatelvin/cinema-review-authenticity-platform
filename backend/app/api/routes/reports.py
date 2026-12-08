@@ -76,6 +76,9 @@ def create(payload: CreateReportIn, user=Depends(get_current_user)):
         if run.org_id is not None and user_role(db, user.id, run.org_id) is None:
             return problem(404, "RUN_NOT_FOUND", f"No run with id {payload.run_id}.", instance="/api/v1/reports")
         row = create_report(db, run, org_id=org_id, expires_days=payload.expires_days)
+        from app.services.audit import record as audit_record
+
+        audit_record(db, org_id=org_id, actor_user_id=user.id, actor_type="session", action="report.created", target_type="report", target_id=row.id, metadata={"run_id": run.id})
         return _render(row, include_token=True)
 
 
@@ -109,6 +112,9 @@ def revoke(report_id: int, user=Depends(get_current_user)):
             return problem(403, "INSUFFICIENT_ROLE", "Revoking reports requires admin role.", instance=f"/api/v1/reports/{report_id}")
         row.revoked_at = datetime.now(timezone.utc)
         db.commit()
+        from app.services.audit import record as audit_record
+
+        audit_record(db, org_id=row.org_id, actor_user_id=user.id, actor_type="session", action="report.revoked", target_type="report", target_id=row.id)
         return _render(row)
 
 
@@ -216,6 +222,18 @@ def decide_correction(correction_id: int, payload: DecideIn, user=Depends(get_cu
         if payload.status in {"upheld", "rejected"}:
             correction.decided_at = datetime.now(timezone.utc)
         db.commit()
+        from app.services.audit import record as audit_record
+
+        audit_record(
+            db,
+            org_id=report.org_id if report else None,
+            actor_user_id=user.id,
+            actor_type="session",
+            action="correction.decided",
+            target_type="correction",
+            target_id=correction.id,
+            metadata={"status": payload.status},
+        )
         new_version = None
         if payload.new_version and payload.status == "upheld" and report is not None:
             updated = new_report_version(db, report, note=f"correction {correction.id} upheld")
