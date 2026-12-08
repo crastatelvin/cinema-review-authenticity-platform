@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
+from pydantic import BaseModel
 from sqlalchemy import String, and_, cast, case, exists, func, or_, select
 
 from app.core.config import settings
@@ -111,6 +112,7 @@ async def create_run(
         title = _upsert_title(db, candidate) if candidate else None
         # Stamp the creator's primary org when signed in (P3-02).
         org_id = None
+        current_user = None
         try:
             from app.security import get_current_user
             from app.services.org_service import primary_org_id
@@ -120,6 +122,7 @@ async def create_run(
                 org_id = primary_org_id(db, current_user.id)
         except Exception:
             org_id = None
+            current_user = None
         if org_id is not None:
             from app.services.billing import plan_limit_exceeded
 
@@ -156,6 +159,20 @@ async def create_run(
             )
         db.commit()
         run_id = run.id
+        if current_user is not None:
+            # Product analytics (P3-20): activation funnel events.
+            from app.db.models import ProductEvent
+
+            first = (
+                db.query(ProductEvent)
+                .filter(ProductEvent.user_id == current_user.id, ProductEvent.event_type == "run_created")
+                .count()
+                == 0
+            )
+            db.add(ProductEvent(org_id=org_id, user_id=current_user.id, event_type="run_created", metadata_={"run_id": run_id}))
+            if first:
+                db.add(ProductEvent(org_id=org_id, user_id=current_user.id, event_type="first_run_created", metadata_={"run_id": run_id}))
+            db.commit()
 
     process_v2_run.apply_async((run_id,), queue="interactive")
     return JSONResponse(status_code=201, content=response_body)
@@ -239,6 +256,94 @@ async def run_events(run_id: int, request: Request):
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.get("")
+def list_runs(
+    request: Request,
+    limit: int = Query(default=20, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+):
+    """Recent runs for the dashboard (P3-04). Session users see their org's runs."""
+    from app.security import get_current_user
+    from app.services.org_service import primary_org_id
+
+    with SessionLocal() as db:
+        query = db.query(Run)
+        try:
+            user = get_current_user(request)
+        except Exception:
+            user = None
+        if user is not None:
+            org_id = primary_org_id(db, user.id)
+            if org_id is not None:
+                query = query.filter(Run.org_id == org_id)
+        total = query.count()
+        rows = query.order_by(Run.id.desc()).offset(offset).limit(limit).all()
+        runs = []
+        for run in rows:
+            stats = run.stats or {}
+            aggregation = stats.get("aggregation") or {}
+            runs.append(
+                {
+                    "run_id": run.id,
+                    "status": run.status,
+                    "input_type": run.input_type,
+                    "input_value": run.input_value,
+                    "org_id": run.org_id,
+                    "risk_overall": aggregation.get("risk_overall"),
+                    "band": aggregation.get("band"),
+                    "coverage_status": (stats.get("coverage") or {}).get("status"),
+                    "created_at": run.created_at.isoformat() if run.created_at else None,
+                }
+            )
+        return {"runs": runs, "total": total, "limit": limit, "offset": offset}
+
+
+class ComparisonIn(BaseModel):
+    run_ids: list[int]
+
+
+comparisons_router = APIRouter(prefix="/api/v1/comparisons", tags=["v1-comparisons"])
+
+
+@comparisons_router.post("")
+def compare_runs(payload: ComparisonIn, request: Request):
+    """Multi-run comparison summary (P3-05)."""
+    if not payload.run_ids or len(payload.run_ids) > 5:
+        return problem(422, "INVALID_RUN_IDS", "Provide 1-5 run ids.", instance="/api/v1/comparisons")
+    with SessionLocal() as db:
+        summaries = []
+        for run_id in payload.run_ids:
+            run = db.get(Run, run_id)
+            if run is None or not _run_visible(db, run, request):
+                return problem(404, "RUN_NOT_FOUND", f"No run with id {run_id}.", instance="/api/v1/comparisons")
+            stats = run.stats or {}
+            aggregation = stats.get("aggregation") or {}
+            summaries.append(
+                {
+                    "run_id": run.id,
+                    "status": run.status,
+                    "input_value": run.input_value,
+                    "risk_overall": aggregation.get("risk_overall"),
+                    "band": aggregation.get("band"),
+                    "ci_low": aggregation.get("ci_low"),
+                    "ci_high": aggregation.get("ci_high"),
+                    "coverage_status": (stats.get("coverage") or {}).get("status"),
+                    "platforms": {
+                        platform: data.get("risk")
+                        for platform, data in (aggregation.get("platforms") or {}).items()
+                    },
+                }
+            )
+        base = summaries[0]["risk_overall"]
+        for summary in summaries:
+            summary["delta_vs_first"] = (
+                round(summary["risk_overall"] - base, 2)
+                if summary["risk_overall"] is not None and base is not None
+                else None
+            )
+        return {"comparisons": summaries}
 
 
 def _run_visible(db, run, request: Request) -> bool:

@@ -1377,7 +1377,7 @@ Rules: no task starts before its blockers are `[x]`; parallel-safe work is limit
 - [x] **P3-17** Notification delivery: email provider, templates, unsubscribe. Accept: a monitor alert is delivered to a test inbox.
 - [x] **P3-18** Public status page and incident communication template. Accept: status page live; template approved.
 - [x] **P3-19** Data residency decision (DPDP) and deployment topology. Accept: documented; implemented if the decision requires it.
-- [ ] **P3-20** Onboarding, in-app docs, support channel, product analytics. Accept: activation funnel instrumented from signup to first completed run.
+- [x] **P3-20** Onboarding, in-app docs, support channel, product analytics. Accept: activation funnel instrumented from signup to first completed run.
 
 ### P4 — Hardening and launch (2–3 weeks)
 

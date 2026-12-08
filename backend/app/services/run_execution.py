@@ -916,6 +916,14 @@ def execute_run(run_id: int) -> str:
             )
             _dispatch_webhook(db, run, "run.completed", {"run_id": run.id, "status": "completed", "reviews": len(rows)})
             try:
+                if run.org_id is not None:
+                    from app.db.models import ProductEvent
+
+                    db.add(ProductEvent(org_id=run.org_id, user_id=None, event_type="run_completed", metadata_={"run_id": run.id}))
+                    db.commit()
+            except Exception:
+                db.rollback()
+            try:
                 from app.services.monitors import maybe_alert
 
                 maybe_alert(db, run)

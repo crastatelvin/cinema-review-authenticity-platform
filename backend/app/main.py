@@ -15,13 +15,14 @@ from app.api.routes.auth import router as auth_router
 from app.api.routes.chat_v1 import router as chat_v1_router
 from app.api.routes.billing import router as billing_router
 from app.api.routes.datasets import router as datasets_router
+from app.api.routes.events import router as events_router
 from app.api.routes.chat import router as chat_router
 from app.api.routes.health import router as health_router
 from app.api.routes.models import router as models_router
 from app.api.routes.monitors import router as monitors_router
 from app.api.routes.orgs import router as orgs_router
 from app.api.routes.reports import router as reports_router
-from app.api.routes.runs import router as runs_router
+from app.api.routes.runs import comparisons_router, router as runs_router
 from app.api.routes.status import router as status_router
 from app.api.routes.webhooks import router as webhooks_router
 from app.api.routes.titles import router as titles_router
@@ -81,6 +82,7 @@ app.include_router(analyze_router, dependencies=[Depends(require_api_key)])
 app.include_router(chat_router, dependencies=[Depends(require_api_key)])
 app.include_router(titles_router, dependencies=[Depends(require_api_key)])
 app.include_router(runs_router, dependencies=[Depends(require_api_key)])
+app.include_router(comparisons_router, dependencies=[Depends(require_api_key)])
 app.include_router(annotations_router, dependencies=[Depends(require_api_key)])
 app.include_router(models_router, dependencies=[Depends(require_api_key)])
 # Auth routes manage their own credential checks (session cookie or legacy key).
@@ -91,6 +93,7 @@ app.include_router(webhooks_router)
 app.include_router(monitors_router)
 app.include_router(datasets_router)
 app.include_router(billing_router)
+app.include_router(events_router)
 app.include_router(chat_v1_router, dependencies=[Depends(require_api_key)])
 app.include_router(status_router)
 app.include_router(admin_router)
