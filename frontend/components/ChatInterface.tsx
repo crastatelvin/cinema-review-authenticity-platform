@@ -5,6 +5,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { Button } from "@astryxdesign/core/Button";
 import { PageHero } from "./ui";
 import { Reveal } from "../lib/motion";
+import { providerHeaders } from "../lib/byok";
 
 // Server-side proxy; see lib/api.ts (P0-08). No keys in the client bundle.
 const API_BASE = "/api/backend";
@@ -20,7 +21,7 @@ export default function ChatInterface() {
     setLoading(true);
     const res = await fetch(`${API_BASE}/api/v1/chat/stream`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...providerHeaders() },
       body: JSON.stringify({ message, run_id: jobId ? Number(jobId) : undefined })
     });
     if (!res.body) {

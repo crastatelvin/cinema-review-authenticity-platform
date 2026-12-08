@@ -328,7 +328,7 @@ def _run_sync(coro):
     return outcome["value"]
 
 
-async def _fetch_enabled_sources(query: str, keys: list[str], generic_query: str | None = None):
+async def _fetch_enabled_sources(query: str, keys: list[str], generic_query: str | None = None, byok: dict | None = None):
     """Fetch each enabled source in isolation; returns (results, classes).
 
     ``generic_query`` overrides the fetch URL for generic_web (Wikipedia
@@ -337,7 +337,15 @@ async def _fetch_enabled_sources(query: str, keys: list[str], generic_query: str
     sources = []
     for key in keys:
         cls = _source_class(key)
-        sources.append((key, cls() if cls else None))
+        instance = cls() if cls else None
+        if instance is not None and byok:
+            # BYOK overrides (browser-only keys relayed ephemerally per run).
+            if key in ("tmdb", "youtube", "omdb") and byok.get(key):
+                instance.api_key = byok[key]
+            if key == "reddit":
+                instance.client_id_override = byok.get("reddit_id")
+                instance.client_secret_override = byok.get("reddit_secret")
+        sources.append((key, instance))
     tasks = [
         asyncio.wait_for(
             src.fetch_reviews(generic_query if (source_key == "generic_web" and generic_query) else query),
@@ -670,11 +678,15 @@ def execute_run(run_id: int) -> str:
             # --- fetch (per-source stage rows) ---
             current_stage = _start_stage(db, run.id, "fetch")
             emitter.emit("stage", {"stage": "fetch", "status": "started"})
+            from app.services.byok import load_and_clear_run_keys
+
+            _byok = load_and_clear_run_keys(run.id)
             sources, results = _run_sync(
                 _fetch_enabled_sources(
                     run.input_value,
                     plan.enabled_keys,
                     generic_query=candidate.wiki_url if candidate else None,
+                    byok=_byok or None,
                 )
             )
             rows: list[dict] = []

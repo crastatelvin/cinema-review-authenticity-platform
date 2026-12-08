@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import asdict
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from app.core.problems import problem
@@ -21,8 +21,11 @@ class PlanIn(BaseModel):
 
 
 @router.post("/resolve")
-async def resolve_title(payload: ResolveRequest):
-    result = await resolve_input(payload.input)
+async def resolve_title(payload: ResolveRequest, request: Request):
+    result = await resolve_input(
+        payload.input,
+        tmdb_api_key=(request.headers.get("x-cv-provider-tmdb") or None),
+    )
     data = asdict(result)
     return {
         "input_type": data["input_type"],
@@ -36,9 +39,12 @@ async def resolve_title(payload: ResolveRequest):
 
 
 @router.post("/plan")
-async def plan_title(payload: PlanIn):
+async def plan_title(payload: PlanIn, request: Request):
     """Resolve + source plan preview for the wizard (P3-04)."""
-    resolution = await resolve_input(payload.input)
+    resolution = await resolve_input(
+        payload.input,
+        tmdb_api_key=(request.headers.get("x-cv-provider-tmdb") or None),
+    )
     candidate = None
     if resolution.candidates:
         if payload.selected_tmdb_id is not None:

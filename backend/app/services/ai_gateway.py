@@ -40,7 +40,13 @@ def list_providers() -> list[dict]:
     ]
 
 
-def _provider(name: str | None) -> dict | None:
+def _byok_provider(api_key: str | None) -> dict | None:
+    if not api_key:
+        return None
+    return {"name": "byok-openai", "base_url": "https://api.openai.com/v1", "api_key": api_key, "model": "gpt-4o-mini"}
+
+
+def _provider(name: str | None, byok_key: str | None = None) -> dict | None:
     try:
         providers = json.loads(settings.ai_providers_json or "[]")
     except ValueError:
@@ -49,7 +55,7 @@ def _provider(name: str | None) -> dict | None:
         if isinstance(provider, dict) and provider.get("base_url"):
             if name is None or provider.get("name") == name:
                 return provider
-    return None
+    return _byok_provider(byok_key)
 
 
 def _headers(provider: dict) -> dict:
@@ -59,9 +65,9 @@ def _headers(provider: dict) -> dict:
     return headers
 
 
-async def chat(messages: list[dict], provider_name: str | None = None, tools: bool = True) -> dict:
+async def chat(messages: list[dict], provider_name: str | None = None, tools: bool = True, byok_key: str | None = None) -> dict:
     """One chat completion round. Returns the raw assistant message dict."""
-    provider = _provider(provider_name)
+    provider = _provider(provider_name, byok_key=byok_key)
     if provider is None:
         raise RuntimeError("no AI provider configured")
     payload: dict = {
@@ -81,9 +87,9 @@ async def chat(messages: list[dict], provider_name: str | None = None, tools: bo
     return data["choices"][0]["message"]
 
 
-async def chat_stream(messages: list[dict], provider_name: str | None = None) -> AsyncIterator[str]:
+async def chat_stream(messages: list[dict], provider_name: str | None = None, byok_key: str | None = None) -> AsyncIterator[str]:
     """Yield content deltas from a streaming completion."""
-    provider = _provider(provider_name)
+    provider = _provider(provider_name, byok_key=byok_key)
     if provider is None:
         raise RuntimeError("no AI provider configured")
     payload = {"model": provider.get("model", "gpt-4o-mini"), "messages": messages, "stream": True}

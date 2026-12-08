@@ -152,6 +152,14 @@ async def create_run(
         )
         db.add(run)
         db.flush()
+        # BYOK: park browser-supplied provider keys in Redis (10-min TTL,
+        # read+deleted by the executor) — never persisted to the DB.
+        try:
+            from app.services.byok import keys_from_headers, store_run_keys
+
+            store_run_keys(run.id, keys_from_headers(request.headers))
+        except Exception:
+            pass
         response_body = {"run_id": run.id, "status": "queued", "estimated_seconds": 45}
         if idempotency_key:
             db.add(

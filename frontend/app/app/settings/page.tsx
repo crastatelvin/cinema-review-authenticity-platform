@@ -10,6 +10,85 @@ import { createApiKey, getMe, listApiKeys, listOrgs, revokeApiKey } from "../../
 import { useI18n } from "../../../lib/i18n";
 import { ErrorBanner, PageHero, LoadingRows } from "../../../components/ui";
 import { Reveal } from "../../../lib/motion";
+import { BYOK_FIELDS, clearByok, loadByok, saveByok, testProvider, type ByokKeys } from "../../../lib/byok";
+
+function ByokSection() {
+  const { t } = useI18n();
+  const [drafts, setDrafts] = useState<ByokKeys>(() => loadByok());
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [results, setResults] = useState<Record<string, { ok: boolean; detail: string }>>({});
+  const [testing, setTesting] = useState<string | null>(null);
+
+  function onSave() {
+    saveByok(drafts);
+    setSavedAt(new Date().toLocaleTimeString());
+  }
+
+  function onClear() {
+    clearByok();
+    setDrafts({});
+    setResults({});
+    setSavedAt("cleared");
+  }
+
+  async function onTest(field: keyof ByokKeys) {
+    setTesting(field);
+    const result = await testProvider(field, drafts);
+    setResults((prev) => ({ ...prev, [field]: result }));
+    setTesting(null);
+  }
+
+  return (
+    <Reveal delayClass="reveal-d2">
+      <div style={{ marginTop: 18 }}>
+        <Card elevation="low">
+          <div className="eyebrow" style={{ marginBottom: 8 }}>{t("settings.byok.title")}</div>
+          <h2 style={{ marginTop: 0 }}>{t("settings.byok.title")}</h2>
+          <p className="muted" style={{ lineHeight: 1.65, marginTop: 0 }}>{t("settings.byok.lead")}</p>
+          <div style={{ display: "grid", gap: 14 }}>
+            {BYOK_FIELDS.map((field) => (
+              <div key={field.id} className="glass" style={{ padding: "14px 16px" }}>
+                <TextInput
+                  label={field.label}
+                  type="password"
+                  value={drafts[field.id] ?? ""}
+                  onChange={(value) => setDrafts((prev) => ({ ...prev, [field.id]: value }))}
+                  placeholder={field.hint}
+                  width="100%"
+                  autoComplete="off"
+                />
+                <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
+                  <Button
+                    label={testing === field.id ? t("settings.byok.testing") : t("settings.byok.test")}
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void onTest(field.id)}
+                    isLoading={testing === field.id}
+                  />
+                  {results[field.id] ? (
+                    <span style={{ fontSize: 13, color: results[field.id].ok ? "var(--good)" : "var(--bad)" }}>
+                      {results[field.id].detail}
+                    </span>
+                  ) : drafts[field.id] ? (
+                    <Badge variant="info" label="in browser" />
+                  ) : null}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 16, alignItems: "center" }}>
+            <Button label={t("settings.byok.save")} variant="primary" size="lg" onClick={onSave} />
+            <Button label={t("settings.byok.clear")} variant="destructive" onClick={onClear} />
+            {savedAt === "cleared" ? <span className="muted">{t("settings.byok.cleared")}</span> : null}
+            {savedAt && savedAt !== "cleared" ? (
+              <span style={{ color: "var(--good)" }}>{t("settings.byok.saved")} ({savedAt})</span>
+            ) : null}
+          </div>
+        </Card>
+      </div>
+    </Reveal>
+  );
+}
 
 export default function SettingsPage() {
   const { t } = useI18n();
@@ -141,6 +220,8 @@ export default function SettingsPage() {
           </Reveal>
         </>
       ) : null}
+
+      <ByokSection />
 
       <ErrorBanner message={error} />
     </main>

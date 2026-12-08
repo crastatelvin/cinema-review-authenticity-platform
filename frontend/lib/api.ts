@@ -1,6 +1,8 @@
 // The browser talks only to the Next.js server-side proxy
 // (app/api/backend/[...path]/route.ts), which injects the backend
 // URL and API key server-side. No NEXT_PUBLIC_* secrets (P0-08).
+import { providerHeaders } from "./byok";
+
 const API_BASE = "/api/backend";
 
 export async function createAnalysis(query: string) {
@@ -61,7 +63,7 @@ async function v1Error(res: Response): Promise<Error> {
 export async function resolveTitle(input: string): Promise<ResolveResult> {
   const res = await fetch(`${API_BASE}/api/v1/titles/resolve`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...providerHeaders() },
     body: JSON.stringify({ input }),
   });
   if (!res.ok) throw await v1Error(res);
@@ -71,7 +73,7 @@ export async function resolveTitle(input: string): Promise<ResolveResult> {
 export async function createRun(query: string, selectedTmdbId?: number | null) {
   const res = await fetch(`${API_BASE}/api/v1/runs`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...providerHeaders() },
     body: JSON.stringify({ query, selected_tmdb_id: selectedTmdbId ?? null }),
   });
   if (!res.ok) throw await v1Error(res);
@@ -129,7 +131,7 @@ export async function compareRuns(runIds: number[]) {
 export async function planTitle(input: string, selectedTmdbId?: number | null) {
   const res = await fetch(`${API_BASE}/api/v1/titles/plan`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...providerHeaders() },
     body: JSON.stringify({ input, selected_tmdb_id: selectedTmdbId ?? null }),
   });
   if (!res.ok) throw await v1Error(res);

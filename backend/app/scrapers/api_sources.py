@@ -14,12 +14,17 @@ from app.scrapers.base import BaseReviewSource, NormalizedReview
 
 class TMDBSource(BaseReviewSource):
     platform = "tmdb"
+    api_key: str | None = None  # BYOK override (executor-set, per run)
+
+    @property
+    def _key(self) -> str:
+        return self.api_key or settings.tmdb_api_key
 
     async def _search_movie_id(self, query: str) -> int | None:
         if not get_tracker().try_acquire("tmdb"):
             raise QuotaExhausted("tmdb")
         url = "https://api.themoviedb.org/3/search/movie"
-        params = {"api_key": settings.tmdb_api_key, "query": query}
+        params = {"api_key": self._key, "query": query}
         async with httpx.AsyncClient(timeout=20.0) as client:
             response = await client.get(url, params=params)
             response.raise_for_status()
@@ -33,7 +38,7 @@ class TMDBSource(BaseReviewSource):
     max_pages: int = 6
 
     async def fetch_reviews(self, query: str) -> list[NormalizedReview]:
-        if not settings.tmdb_api_key:
+        if not self._key:
             return []
         # Numeric queries are taken as TMDB movie ids (v2 runs with a
         # resolved title know the id — plan P1-08).
@@ -49,7 +54,7 @@ class TMDBSource(BaseReviewSource):
                     break
                 if not get_tracker().try_acquire("tmdb"):
                     raise QuotaExhausted("tmdb")
-                params = {"api_key": settings.tmdb_api_key, "page": page}
+                params = {"api_key": self._key, "page": page}
                 response = await client.get(url, params=params)
                 response.raise_for_status()
                 data = response.json()
@@ -85,15 +90,16 @@ class OMDBSource(BaseReviewSource):
         # (P0-06). They are collected into `provider_ratings` by
         # collect_reviews and persisted with the run result.
         self.provider_ratings: dict[str, str] = {}
+        self.api_key: str | None = None  # BYOK override
 
     async def fetch_reviews(self, query: str) -> list[NormalizedReview]:
-        if not settings.omdb_api_key:
+        if not (self.api_key or settings.omdb_api_key):
             return []
         # OMDb returns aggregate ratings, not user review text. Never
         # synthesize pseudo-review text from them (P0-06); record the
         # provider ratings as baseline metadata instead.
         url = "https://www.omdbapi.com/"
-        params = {"apikey": settings.omdb_api_key, "t": query}
+        params = {"apikey": self.api_key or settings.omdb_api_key, "t": query}
         async with httpx.AsyncClient(timeout=20.0) as client:
             response = await client.get(url, params=params)
             response.raise_for_status()
@@ -110,6 +116,8 @@ class OMDBSource(BaseReviewSource):
 
 class RedditSource(BaseReviewSource):
     platform = "reddit"
+    client_id_override: str | None = None
+    client_secret_override: str | None = None
 
     # Indian-cinema communities first (P1-09), general film last.
     subreddits: tuple[str, ...] = (
@@ -124,11 +132,13 @@ class RedditSource(BaseReviewSource):
     comments_per_submission: int = 5
 
     async def fetch_reviews(self, query: str) -> list[NormalizedReview]:
-        if not settings.reddit_client_id or not settings.reddit_client_secret:
+        client_id = self.client_id_override or settings.reddit_client_id
+        client_secret = self.client_secret_override or settings.reddit_client_secret
+        if not client_id or not client_secret:
             return []
         reddit = asyncpraw.Reddit(
-            client_id=settings.reddit_client_id,
-            client_secret=settings.reddit_client_secret,
+            client_id=client_id,
+            client_secret=client_secret,
             user_agent=settings.reddit_user_agent,
         )
         reviews: list[NormalizedReview] = []
@@ -205,6 +215,7 @@ class YouTubeSource(BaseReviewSource):
 
     def __init__(self) -> None:
         self.units_spent = 0
+        self.api_key: str | None = None  # BYOK override
 
     @staticmethod
     def _video_id_from_url(query: str) -> str | None:
@@ -221,7 +232,7 @@ class YouTubeSource(BaseReviewSource):
         response = await client.get(
             "https://www.googleapis.com/youtube/v3/search",
             params={
-                "key": settings.youtube_api_key,
+                "key": self.api_key or settings.youtube_api_key,
                 "part": "snippet",
                 "q": f"{query} trailer",
                 "type": "video",
@@ -243,7 +254,7 @@ class YouTubeSource(BaseReviewSource):
         response = await client.get(
             "https://www.googleapis.com/youtube/v3/commentThreads",
             params={
-                "key": settings.youtube_api_key,
+                "key": self.api_key or settings.youtube_api_key,
                 "part": "snippet",
                 "videoId": video_id,
                 "maxResults": self.comments_per_video,
@@ -272,7 +283,7 @@ class YouTubeSource(BaseReviewSource):
         return rows
 
     async def fetch_reviews(self, query: str) -> list[NormalizedReview]:
-        if not settings.youtube_api_key:
+        if not (self.api_key or settings.youtube_api_key):
             return []
         direct_id = self._video_id_from_url(query) if query.startswith("http") else None
         async with httpx.AsyncClient(timeout=20.0) as client:

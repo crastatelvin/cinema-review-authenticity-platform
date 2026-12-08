@@ -105,8 +105,8 @@ def _confidence(result: dict, query_norm: str, max_popularity: float) -> float:
     return round(min(score, 0.99), 3)
 
 
-async def _search_tmdb(query: str) -> list[TitleCandidate]:
-    params = {"api_key": settings.tmdb_api_key, "query": query, "page": 1}
+async def _search_tmdb(query: str, api_key: str | None = None) -> list[TitleCandidate]:
+    params = {"api_key": api_key or settings.tmdb_api_key, "query": query, "page": 1}
     async with httpx.AsyncClient(timeout=20.0) as client:
         response = await client.get(TMDB_SEARCH_URL, params=params)
         response.raise_for_status()
@@ -171,7 +171,7 @@ def upsert_title(db, candidate: TitleCandidate | None):
     return title
 
 
-async def resolve_input(value: str) -> ResolutionResult:
+async def resolve_input(value: str, tmdb_api_key: str | None = None) -> ResolutionResult:
     """Resolve a movie name or review URL to canonical candidates."""
     value = value.strip()
     if value.startswith(("http://", "https://")):
@@ -187,13 +187,19 @@ async def resolve_input(value: str) -> ResolutionResult:
         result = ResolutionResult(input_type="name", input_value=value)
         search_query = value
 
-    if not settings.tmdb_api_key:
+    effective_key = tmdb_api_key or settings.tmdb_api_key
+    if not effective_key:
         result.tmdb_available = False
         if result.input_type == "name":
             result.candidates = await _search_wikipedia(value)
         return result
     if search_query:
-        result.candidates = await _search_tmdb(search_query)
+        try:
+            result.candidates = await _search_tmdb(search_query, api_key=effective_key)
+        except Exception:
+            # Bad/expired key (incl. BYOK): degrade to Wikipedia fallback
+            # for names instead of failing the whole resolve.
+            result.candidates = []
     if result.input_type == "name" and not result.candidates:
         result.candidates = await _search_wikipedia(value)
     return result

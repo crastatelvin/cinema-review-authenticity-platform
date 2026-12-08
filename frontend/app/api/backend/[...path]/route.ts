@@ -23,6 +23,20 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] 
   if (cookie) headers["cookie"] = cookie;
   const authorization = req.headers.get("authorization");
   if (authorization) headers["authorization"] = authorization;
+  // BYOK provider keys (browser-saved, per-request only): forward the
+  // allowlisted headers to the backend; they are never stored server-side
+  // by this proxy.
+  for (const name of [
+    "x-cv-provider-tmdb",
+    "x-cv-provider-youtube",
+    "x-cv-provider-omdb",
+    "x-cv-provider-reddit-id",
+    "x-cv-provider-reddit-secret",
+    "x-cv-provider-openai",
+  ]) {
+    const value = req.headers.get(name);
+    if (value) headers[name] = value;
+  }
 
   const init: RequestInit = { method: req.method, headers, cache: "no-store" };
   if (req.method !== "GET" && req.method !== "HEAD") {

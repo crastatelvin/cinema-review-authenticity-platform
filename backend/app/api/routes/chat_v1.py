@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
@@ -52,14 +52,14 @@ def _tool_result(db, run_id: int) -> dict:
     }
 
 
-async def _run_tool_loop(message: str, run_id: int | None, provider: str | None) -> str:
+async def _run_tool_loop(message: str, run_id: int | None, provider: str | None, byok_key: str | None = None) -> str:
     messages = [
         {"role": "system", "content": _SYSTEM},
         {"role": "user", "content": message},
     ]
     with SessionLocal() as db:
         for _round in range(3):
-            assistant = await chat(messages, provider_name=provider)
+            assistant = await chat(messages, provider_name=provider, byok_key=byok_key)
             tool_calls = assistant.get("tool_calls") or []
             if not tool_calls:
                 return assistant.get("content") or ""
@@ -86,19 +86,22 @@ def providers(user=Depends(get_current_user)):
 
 
 @router.post("/chat")
-async def chat_endpoint(payload: ChatIn, user=Depends(get_current_user)):
-    if not list_providers():
+async def chat_endpoint(payload: ChatIn, request: Request, user=Depends(get_current_user)):
+    byok_key = request.headers.get("x-cv-provider-openai") or None
+    if not list_providers() and not byok_key:
         # Template fallback (existing deterministic agent).
         text = chat_reply(payload.message)
         return {"provider": "template", "reply": text}
-    reply = await _run_tool_loop(payload.message, payload.run_id, payload.provider)
+    reply = await _run_tool_loop(payload.message, payload.run_id, payload.provider, byok_key=byok_key)
     return {"provider": payload.provider or "default", "reply": reply}
 
 
 @router.post("/chat/stream")
-async def chat_stream_endpoint(payload: ChatIn, user=Depends(get_current_user)):
+async def chat_stream_endpoint(payload: ChatIn, request: Request, user=Depends(get_current_user)):
+    byok_key = request.headers.get("x-cv-provider-openai") or None
+
     async def generate():
-        if not list_providers():
+        if not list_providers() and not byok_key:
             text = chat_reply(payload.message)
             for token in text.split():
                 yield f"data: {token} \n\n"
@@ -107,7 +110,7 @@ async def chat_stream_endpoint(payload: ChatIn, user=Depends(get_current_user)):
             {"role": "system", "content": _SYSTEM},
             {"role": "user", "content": payload.message},
         ]
-        async for delta in chat_stream(messages, provider_name=payload.provider):
+        async for delta in chat_stream(messages, provider_name=payload.provider, byok_key=byok_key):
             yield f"data: {delta} \n\n"
 
     return StreamingResponse(generate(), media_type="text/event-stream")
