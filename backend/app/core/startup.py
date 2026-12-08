@@ -29,6 +29,21 @@ def _model_cached(model_id: str) -> bool:
         return False
 
 
+_DEV_PLACEHOLDERS = ("change-me", "dev-key", "cineverity-dev")
+
+
+def production_secret_problems(settings: Settings) -> list[str]:
+    """Hard failures (P4-01): production must not boot on default secrets."""
+    if settings.env != "production":
+        return []
+    problems: list[str] = []
+    for field in ("author_hash_salt", "cursor_signing_key"):
+        value = getattr(settings, field, "") or ""
+        if not value or any(p in value for p in _DEV_PLACEHOLDERS):
+            problems.append(f"{field} is unset or a development placeholder in production")
+    return problems
+
+
 def validate_startup_config(settings: Settings) -> list[str]:
     warnings: list[str] = []
     if not settings.tmdb_api_key:

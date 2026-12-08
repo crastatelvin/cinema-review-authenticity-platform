@@ -55,6 +55,13 @@ class BaseReviewSource:
     retries: int = 2
 
     async def can_fetch(self, url: str) -> bool:
+        # SSRF (P4-01): never probe robots.txt on non-public hosts.
+        from app.core.url_safety import UnsafeUrlError, allow_private_from_settings, validate_fetch_url_async
+
+        try:
+            await validate_fetch_url_async(url, allow_private=allow_private_from_settings())
+        except UnsafeUrlError:
+            return False
         parts = urlparse(url)
         cache_key = parts.netloc
         now = time.monotonic()
@@ -75,6 +82,9 @@ class BaseReviewSource:
             return True
 
     async def fetch_json(self, url: str) -> dict:
+        from app.core.url_safety import allow_private_from_settings, validate_fetch_url_async
+
+        await validate_fetch_url_async(url, allow_private=allow_private_from_settings())
         for attempt in range(self.retries + 1):
             try:
                 headers = {"User-Agent": random.choice(USER_AGENTS)}

@@ -1,8 +1,23 @@
 from __future__ import annotations
 
+import hmac
+
 from fastapi import Header, HTTPException, Request
 
-VALID_API_KEYS = {"dev-key"}
+
+def _legacy_key_accepted(candidate: str | None) -> bool:
+    """Legacy operator key (P4-01).
+
+    ``dev-key`` is honoured only outside production; in production an
+    explicitly configured ``LEGACY_API_KEY`` is required. Compared in
+    constant time.
+    """
+    if not candidate:
+        return False
+    from app.core.config import settings
+
+    expected = settings.legacy_api_key or ("" if settings.env == "production" else "dev-key")
+    return bool(expected) and hmac.compare_digest(candidate, expected)
 
 SESSION_COOKIE = "session"
 
@@ -27,7 +42,7 @@ def require_api_key(
     Scoped keys are quota-checked and metered here; the resolved key
     is stashed on request.state.api_key for scope enforcement.
     """
-    if x_api_key in VALID_API_KEYS:
+    if _legacy_key_accepted(x_api_key):
         return
     token = request.cookies.get(SESSION_COOKIE)
     if token:

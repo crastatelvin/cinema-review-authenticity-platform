@@ -18,6 +18,14 @@ from app.services.org_service import primary_org_id, user_role
 
 router = APIRouter(prefix="/api/v1/datasets", tags=["v1-datasets"])
 
+def _csv_safe(value):
+    """Neutralise spreadsheet formula injection (P4-01)."""
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
+
 
 class CreateIn(BaseModel):
     run_id: int
@@ -124,5 +132,5 @@ def export_dataset(dataset_id: int, format: str = "jsonl", user=Depends(get_curr
     writer = _csv.writer(buffer)
     writer.writerow(["review_id", "platform", "language", "rating", "text"])
     for item in items:
-        writer.writerow([item.get("review_id"), item.get("platform"), item.get("language"), item.get("rating"), item.get("text")])
+        writer.writerow([_csv_safe(item.get("review_id")), _csv_safe(item.get("platform")), _csv_safe(item.get("language")), _csv_safe(item.get("rating")), _csv_safe(item.get("text"))])
     return Response(content=buffer.getvalue(), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="dataset-{dataset_id}.csv"'})

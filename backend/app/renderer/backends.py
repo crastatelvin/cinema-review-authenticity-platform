@@ -38,9 +38,31 @@ class HttpBackend:
         self.user_agent = user_agent
 
     async def fetch(self, url: str) -> FetchedPage:
+        from app.core.url_safety import UnsafeUrlError, allow_private_from_settings, validate_fetch_url_async
+
+        allow_private = allow_private_from_settings()
+        await validate_fetch_url_async(url, allow_private=allow_private)
         headers = {"User-Agent": self.user_agent}
-        async with httpx.AsyncClient(timeout=self.timeout, headers=headers, follow_redirects=True) as client:
-            response = await client.get(url)
+        current = url
+        async with httpx.AsyncClient(timeout=self.timeout, headers=headers, follow_redirects=False) as client:
+            response = None
+            for _ in range(6):
+                response = await client.get(current)
+                if response.status_code in (301, 302, 303, 307, 308):
+                    location = response.headers.get("location")
+                    if not location:
+                        break
+                    from urllib.parse import urljoin
+
+                    nxt = urljoin(current, location)
+                    # Re-validate every redirect hop (P4-01 SSRF).
+                    try:
+                        await validate_fetch_url_async(nxt, allow_private=allow_private)
+                    except UnsafeUrlError as exc:
+                        raise RuntimeError(f"Refusing redirect to unsafe URL: {exc}") from exc
+                    current = nxt
+                    continue
+                break
             response.raise_for_status()
             return FetchedPage(
                 html=response.text,
@@ -61,6 +83,9 @@ class PlaywrightBackend:
     name = "playwright"
 
     async def fetch(self, url: str) -> FetchedPage:
+        from app.core.url_safety import allow_private_from_settings, validate_fetch_url_async
+
+        await validate_fetch_url_async(url, allow_private=allow_private_from_settings())
         try:
             from playwright.async_api import async_playwright
         except ImportError as exc:

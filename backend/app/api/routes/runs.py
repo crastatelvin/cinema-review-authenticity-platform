@@ -672,6 +672,13 @@ EXPORT_COLUMNS = [
 ]
 
 
+def _csv_safe(value):
+    """Neutralise spreadsheet formula injection (P4-01)."""
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
 def _export_rows(db, run_id: int) -> list[dict]:
     """Shared row builder for CSV/Parquet/PDF exports (P3-07)."""
     reviews = db.query(Review).filter(Review.run_id == run_id).order_by(Review.id).all()
@@ -806,7 +813,7 @@ def export_run_reviews(run_id: int, format: str = "csv"):
     writer.writeheader()
     for row in rows:
         writer.writerow(
-            {k: ("" if v is None else v) for k, v in row.items()}
+            {k: _csv_safe("" if v is None else v) for k, v in row.items()}
         )
     return Response(
         content=buffer.getvalue(),

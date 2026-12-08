@@ -20,6 +20,14 @@ from app.services.org_service import primary_org_id, require_role_at_least, user
 
 router = APIRouter(prefix="/api/v1", tags=["v1-billing"])
 
+def _csv_safe(value):
+    """Neutralise spreadsheet formula injection (P4-01)."""
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
+
 
 class CheckoutIn(BaseModel):
     plan: str
@@ -90,7 +98,7 @@ def usage_export(user=Depends(get_current_user)):
         writer.writerow(["created_at", "event_type", "units", "api_key_id"])
         for row in rows:
             writer.writerow(
-                [row.created_at.isoformat() if row.created_at else "", row.event_type, row.units, row.api_key_id or ""]
+                [_csv_safe(row.created_at.isoformat() if row.created_at else ""), _csv_safe(row.event_type), row.units, row.api_key_id or ""]
             )
         return Response(
             content=buffer.getvalue(),

@@ -56,6 +56,11 @@ class Settings(BaseSettings):
     stripe_secret_key: str = ""
     # Data residency (P3-19, ADR 0001): deployment region pin, e.g. "in" / "ap-south-1".
     data_residency_region: str = ""
+    # SSRF guard (P4-01): private/loopback fetch targets denied unless opted in.
+    fetch_allow_private_hosts: bool = False
+    # Legacy operator key (P4-01): empty => "dev-key" honoured only outside
+    # production. In production the key must be set explicitly here.
+    legacy_api_key: str = ""
     # AI gateway (P3-10): JSON list of OpenAI-compatible providers:
     # [{"name": "openai", "base_url": "https://api.openai.com/v1", "api_key": "...", "model": "gpt-4o-mini"}]
     ai_providers_json: str = ""

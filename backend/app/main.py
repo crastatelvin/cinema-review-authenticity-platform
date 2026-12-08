@@ -29,11 +29,14 @@ from app.api.routes.titles import router as titles_router
 from app.core.config import settings
 from app.core.limiter import limiter
 from app.core.logging import configure_logging
-from app.core.startup import validate_startup_config
+from app.core.startup import production_secret_problems, validate_startup_config
 from app.security import require_api_key
 
 configure_logging()
 logger = structlog.get_logger(__name__)
+_secret_problems = production_secret_problems(settings)
+if _secret_problems:
+    raise RuntimeError("Refusing to start in production: " + "; ".join(_secret_problems))
 for _warning in validate_startup_config(settings):
     logger.warning("startup_config_warning", detail=_warning)
 sentry_sdk.init(dsn=None, traces_sample_rate=0.0)

@@ -27,6 +27,11 @@ def test_robots_fetched_once_per_domain(monkeypatch):
         return rp
 
     monkeypatch.setattr(base_module, "_read_robots", fake_read)
+    # Fake hosts do not resolve publicly; SSRF stage is covered in
+    # test_security_hardening.py — opt out here to test robots caching only.
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "fetch_allow_private_hosts", True)
     source = BaseReviewSource()
 
     async def run():
