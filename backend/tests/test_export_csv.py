@@ -51,5 +51,5 @@ def test_csv_export(factory, monkeypatch):
     assert row["risk"] != ""
 
     # Unsupported format is a clean problem response, missing run is 404.
-    assert client.get(f"/api/v1/runs/{run_id}/export?format=parquet", headers=KEY).status_code == 400
+    assert client.get(f"/api/v1/runs/{run_id}/export?format=xml", headers=KEY).status_code == 400
     assert client.get("/api/v1/runs/999999/export", headers=KEY).status_code == 404

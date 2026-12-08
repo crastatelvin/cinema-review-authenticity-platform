@@ -550,65 +550,148 @@ def list_run_reviews(
         )
 
 
-@router.get("/{run_id}/export", dependencies=[Depends(require_scope("export:read"))])
-def export_run_reviews(run_id: int, format: str = "csv"):
-    """Export run reviews with signals/flags as CSV (P1-26).
+EXPORT_COLUMNS = [
+    "review_id", "platform", "language", "script", "rating", "verified",
+    "posted_at", "risk", "band", "S1", "S2", "S3", "S4", "S5", "flags",
+]
 
-    Columns: review_id, platform, language, script, rating, verified,
-    posted_at, risk, band, S1..S5 values, flag codes. Parquet/PDF
-    formats land in P3-07.
-    """
-    import csv
-    import io
 
-    if format != "csv":
-        return problem(400, "UNSUPPORTED_FORMAT", f"Format {format!r} is not available yet; use csv.", instance=f"/api/v1/runs/{run_id}/export")
-    with SessionLocal() as db:
-        if db.get(Run, run_id) is None:
-            return problem(404, "RUN_NOT_FOUND", f"No run with id {run_id}.", instance=f"/api/v1/runs/{run_id}/export")
-        reviews = db.query(Review).filter(Review.run_id == run_id).order_by(Review.id).all()
-        ids = [r.id for r in reviews]
-        risks = _review_risks(db, ids)
-        signals_by_review: dict[int, dict[str, float]] = {}
-        if ids:
-            for review_id, signal, value in (
-                db.query(ReviewSignal.review_id, ReviewSignal.signal, ReviewSignal.value)
-                .filter(ReviewSignal.review_id.in_(ids))
-                .all()
-            ):
-                signals_by_review.setdefault(review_id, {})[signal] = value
-        flags_by_review: dict[int, list[str]] = {}
-        if ids:
-            for review_id, code in (
-                db.query(ReviewFlag.review_id, ReviewFlag.code).filter(ReviewFlag.review_id.in_(ids)).all()
-            ):
-                flags_by_review.setdefault(review_id, []).append(code)
-
-    buffer = io.StringIO()
-    writer = csv.writer(buffer)
-    writer.writerow(
-        ["review_id", "platform", "language", "script", "rating", "verified", "posted_at", "risk", "band", "S1", "S2", "S3", "S4", "S5", "flags"]
-    )
+def _export_rows(db, run_id: int) -> list[dict]:
+    """Shared row builder for CSV/Parquet/PDF exports (P3-07)."""
+    reviews = db.query(Review).filter(Review.run_id == run_id).order_by(Review.id).all()
+    ids = [r.id for r in reviews]
+    risks = _review_risks(db, ids)
+    signals_by_review: dict[int, dict[str, float]] = {}
+    if ids:
+        for review_id, signal, value in (
+            db.query(ReviewSignal.review_id, ReviewSignal.signal, ReviewSignal.value)
+            .filter(ReviewSignal.review_id.in_(ids))
+            .all()
+        ):
+            signals_by_review.setdefault(review_id, {})[signal] = value
+    flags_by_review: dict[int, list[str]] = {}
+    if ids:
+        for review_id, code in (
+            db.query(ReviewFlag.review_id, ReviewFlag.code).filter(ReviewFlag.review_id.in_(ids)).all()
+        ):
+            flags_by_review.setdefault(review_id, []).append(code)
+    rows = []
     for review in reviews:
         risk = risks.get(review.id)
         signals = signals_by_review.get(review.id, {})
-        writer.writerow(
-            [
-                review.id,
-                review.platform.value if hasattr(review.platform, "value") else str(review.platform),
-                review.language,
-                review.script or "",
-                review.rating if review.rating is not None else "",
-                "" if review.verified is None else str(review.verified).lower(),
-                review.posted_at.isoformat() if review.posted_at else "",
-                round(risk, 2) if risk is not None else "",
-                band_for(risk) if risk is not None else "",
-                *[signals.get(code, "") for code in ("S1", "S2", "S3", "S4", "S5")],
-                ";".join(flags_by_review.get(review.id, [])),
-            ]
+        rows.append(
+            {
+                "review_id": review.id,
+                "platform": review.platform.value if hasattr(review.platform, "value") else str(review.platform),
+                "language": review.language,
+                "script": review.script or "",
+                "rating": review.rating,
+                "verified": review.verified,
+                "posted_at": review.posted_at.isoformat() if review.posted_at else "",
+                "risk": round(risk, 2) if risk is not None else None,
+                "band": band_for(risk) if risk is not None else "",
+                "S1": signals.get("S1"), "S2": signals.get("S2"), "S3": signals.get("S3"),
+                "S4": signals.get("S4"), "S5": signals.get("S5"),
+                "flags": ";".join(flags_by_review.get(review.id, [])),
+            }
         )
-    from fastapi.responses import Response
+    return rows
 
+
+def _export_pdf(db, run: Run, rows: list[dict]) -> bytes:
+    import io as _io
+
+    from reportlab.lib.pagesizes import A4
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.lib import colors
+
+    buffer = _io.BytesIO()
+    styles = getSampleStyleSheet()
+    doc = SimpleDocTemplate(buffer, pagesize=A4, title=f"Cineverity run {run.id}")
+    stats = run.stats or {}
+    aggregation = stats.get("aggregation") or {}
+    coverage = stats.get("coverage") or {}
+    story = [
+        Paragraph(f"Cineverity Report — Run {run.id}", styles["Title"]),
+        Paragraph(f"Input: {run.input_value} · Status: {run.status}", styles["Normal"]),
+        Spacer(1, 12),
+        Paragraph(
+            f"Risk overall: {aggregation.get('risk_overall')} ({aggregation.get('band')}) · "
+            f"CI {aggregation.get('ci_low')}–{aggregation.get('ci_high')} · "
+            f"Coverage: {coverage.get('status')} · Reviews: {len(rows)}",
+            styles["Normal"],
+        ),
+        Spacer(1, 12),
+    ]
+    platform_rows = [["Platform", "Risk", "Band", "Reviews"]]
+    for platform, data in (aggregation.get("platforms") or {}).items():
+        platform_rows.append(
+            [platform, str(data.get("risk")), str(data.get("band")), str(data.get("n"))]
+        )
+    if len(platform_rows) > 1:
+        table = Table(platform_rows)
+        table.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey), ("GRID", (0, 0), (-1, -1), 0.5, colors.grey)]))
+        story.append(table)
+        story.append(Spacer(1, 12))
+    story.append(Paragraph("Top flagged reviews", styles["Heading2"]))
+    flagged = sorted(
+        [r for r in rows if r["flags"]], key=lambda r: (r["risk"] or 0), reverse=True
+    )[:10]
+    flag_rows = [["Review", "Platform", "Risk", "Flags"]]
+    for r in flagged:
+        flag_rows.append([str(r["review_id"]), r["platform"], str(r["risk"]), r["flags"]])
+    if len(flag_rows) > 1:
+        table = Table(flag_rows)
+        table.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey), ("GRID", (0, 0), (-1, -1), 0.5, colors.grey)]))
+        story.append(table)
+    else:
+        story.append(Paragraph("No flagged reviews in this run.", styles["Normal"]))
+    doc.build(story)
+    return buffer.getvalue()
+
+
+@router.get("/{run_id}/export", dependencies=[Depends(require_scope("export:read"))])
+def export_run_reviews(run_id: int, format: str = "csv"):
+    """Export run reviews with signals/flags as CSV, Parquet, or PDF (P3-07)."""
+    import csv
+    import io
+
+    if format not in {"csv", "parquet", "pdf"}:
+        return problem(400, "UNSUPPORTED_FORMAT", f"Format {format!r} is not available; use csv, parquet, or pdf.", instance=f"/api/v1/runs/{run_id}/export")
+    with SessionLocal() as db:
+        run = db.get(Run, run_id)
+        if run is None:
+            return problem(404, "RUN_NOT_FOUND", f"No run with id {run_id}.", instance=f"/api/v1/runs/{run_id}/export")
+        rows = _export_rows(db, run_id)
+        if format == "pdf":
+            content = _export_pdf(db, run, rows)
+            return Response(
+                content=content,
+                media_type="application/pdf",
+                headers={"Content-Disposition": f'attachment; filename="run-{run_id}-report.pdf"'},
+            )
+
+    if format == "parquet":
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        columns = {column: [row[column] for row in rows] for column in EXPORT_COLUMNS}
+        table = pa.table(columns)
+        sink = io.BytesIO()
+        pq.write_table(table, sink)
+        return Response(
+            content=sink.getvalue(),
+            media_type="application/vnd.apache.parquet",
+            headers={"Content-Disposition": f'attachment; filename="run-{run_id}-reviews.parquet"'},
+        )
+    buffer = io.StringIO()
+    writer = csv.DictWriter(buffer, fieldnames=EXPORT_COLUMNS)
+    writer.writeheader()
+    for row in rows:
+        writer.writerow(
+            {k: ("" if v is None else v) for k, v in row.items()}
+        )
     return Response(
         content=buffer.getvalue(),
         media_type="text/csv",
